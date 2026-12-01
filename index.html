@@ -258,6 +258,9 @@ body.limited .side .nav:not(.allow), body.limited .side-group, body.limited .sid
 .svc{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer;font-size:14px}
 .svc:has(input:checked){border-color:var(--night);background:#fffbea}
 .svc input{margin-top:3px} .svc b{display:block} .svc small{color:var(--muted);font-size:12px;line-height:1.4}
+.task-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.task-chips .chip{border:1px solid var(--line-2);background:#fff;border-radius:999px;padding:5px 11px;font:inherit;font-size:13px;cursor:pointer}
+.task-chips .chip:hover{border-color:var(--night)}
 .now-chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
 .now-chips span{background:var(--good-bg);color:var(--good);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600}
 .side-foot .who{display:block;font-size:12px;color:#8a94a8;margin-bottom:6px}
@@ -1260,21 +1263,28 @@ async function timeView() {
 
 async function timeStaffView() {
   const main = $('#main');
-  main.innerHTML = `<div class="page-head"><div><h1>Time</h1><p class="sub">Clock in when you start working on a client, clock out when you stop.</p></div></div><p class="empty">Loading…</p>`;
-  const [cl, mine] = await Promise.all([A('/time/clients'), A('/time')]);
+  const S = ME && ME.role === 'sales';   // salespeople say what they're working on instead of picking a client
+  main.innerHTML = `<div class="page-head"><div><h1>Time</h1><p class="sub">${S ? 'Clock in when you start, say what you’re working on, and clock out when you stop.' : 'Clock in when you start working on a client, clock out when you stop.'}</p></div></div><p class="empty">Loading…</p>`;
+  const [cl, mine] = await Promise.all([S ? [] : A('/time/clients'), A('/time')]);
+  const title = (e) => S ? (e.note || (e.client_id ? e.client_name : 'Sales work')) : e.client_name;
+  const TASKS = ['Calling leads', 'WhatsApp follow-ups', 'Client meetings', 'Quotes & proposals', 'Admin'];
+  const chips = (target) => `<div class="task-chips">${TASKS.map(t => `<button type="button" class="chip" data-chip="${target}">${t}</button>`).join('')}</div>`;
   const run = mine.find(e => !e.ended_at);
   const sum = (f) => mine.filter(f).reduce((a, e) => a + hoursOf(e), 0);
   const opts = (sel) => `<option value="internal"${String(sel) === 'internal' ? ' selected' : ''}>★ The House of Services (internal work)</option>` + cl.map(c => `<option value="${c.id}"${String(c.id) === String(sel) ? ' selected' : ''}>${esc(c.name)}</option>`).join('');
   $('.empty', main).outerHTML = `
     <div class="card clock">
       ${run ? `<div class="live">Clocked in</div>
-        <div style="font-size:20px;font-weight:700;margin-top:6px">${esc(run.client_name)}</div>
+        <div style="font-size:20px;font-weight:700;margin-top:6px">${esc(title(run))}</div>
         <div class="big" data-elapsed>${fmtH(hoursOf(run))}</div>
-        <div class="muted" style="font-size:14px">Since ${hm(run.started_at)}${run.note ? ' · ' + esc(run.note) : ''}</div>
-        <div class="row"><div><label class="muted" for="t_note" style="font-size:13px">What did you do? <span style="font-weight:400">(optional)</span></label><input id="t_note" placeholder="For example: Homepage design, 3 posts scheduled"></div>
+        <div class="muted" style="font-size:14px">Since ${hm(run.started_at)}${!S && run.note ? ' · ' + esc(run.note) : ''}</div>
+        <div class="row"><div><label class="muted" for="t_note" style="font-size:13px">${S ? 'How did it go?' : 'What did you do?'} <span style="font-weight:400">(optional)</span></label><input id="t_note" placeholder="${S ? 'For example: Called 15 leads, 3 want quotes' : 'For example: Homepage design, 3 posts scheduled'}"></div>
           <button class="btn stop" type="button" data-out>Clock out</button></div>
-        <div class="row"><div><label class="muted" for="t_sw" style="font-size:13px">Moving to another client?</label><select id="t_sw"><option value="">Choose client…</option>${opts()}</select></div>
+        <div class="row"><div><label class="muted" for="t_sw" style="font-size:13px">${S ? 'Moving on to something else?' : 'Moving to another client?'}</label>${S ? `<input id="t_sw" placeholder="What are you working on now?">${chips('t_sw')}` : `<select id="t_sw"><option value="">Choose client…</option>${opts()}</select>`}</div>
           <button class="btn" type="button" data-switch>Switch</button></div>`
+      : S ? `<div class="muted" style="font-size:14px;font-weight:600">Not clocked in</div>
+        <div class="row"><div><label class="muted" for="t_n" style="font-size:13px">What are you working on?</label><input id="t_n" placeholder="For example: Calling leads from the expo list">${chips('t_n')}</div>
+          <button class="btn go" type="button" data-in>Clock in</button></div>`
       : `<div class="muted" style="font-size:14px;font-weight:600">Not clocked in</div>
         <div class="row"><div><label class="muted" for="t_c" style="font-size:13px">Which client are you working on? <span style="font-weight:400">(or The House of Services for internal work)</span></label><select id="t_c"><option value="">Choose client…</option>${opts()}</select></div>
           <div><label class="muted" for="t_n" style="font-size:13px">Task <span style="font-weight:400">(optional)</span></label><input id="t_n" placeholder="For example: Logo design"></div>
@@ -1284,27 +1294,32 @@ async function timeStaffView() {
       <div class="card kpi"><div class="k-label">Today</div><div class="k-val">${fmtH(sum(e => dateSA(e.started_at) === todaySA()))}</div></div>
       <div class="card kpi"><div class="k-label">This week</div><div class="k-val">${fmtH(sum(e => dateSA(e.started_at) >= weekStartSA()))}</div></div>
     </div>
-    <div class="card table-wrap">${mine.length ? `<table class="t"><thead><tr><th>Date</th><th>Client</th><th>Time</th><th class="money">Hours</th></tr></thead><tbody>${mine.slice(0, 80).map(e => `<tr class="static">
-      <td>${dt(dateSA(e.started_at))}</td><td><strong>${esc(e.client_name)}</strong>${e.note ? `<div class="muted" style="font-size:13px">${esc(e.note)}</div>` : ''}</td>
+    <div class="card table-wrap">${mine.length ? `<table class="t"><thead><tr><th>Date</th><th>${S ? 'Working on' : 'Client'}</th><th>Time</th><th class="money">Hours</th></tr></thead><tbody>${mine.slice(0, 80).map(e => `<tr class="static">
+      <td>${dt(dateSA(e.started_at))}</td><td><strong>${esc(title(e))}</strong>${!S && e.note ? `<div class="muted" style="font-size:13px">${esc(e.note)}</div>` : ''}</td>
       <td style="white-space:nowrap">${hm(e.started_at)} – ${e.ended_at ? hm(e.ended_at) : '<span class="live">now</span>'}</td><td class="money">${fmtH(hoursOf(e))}</td></tr>`).join('')}</tbody></table>`
       : '<p class="empty">Nothing yet. Clock in to start.</p>'}</div>`;
+  main.querySelectorAll('[data-chip]').forEach(b => b.onclick = () => { const i = $('#' + b.dataset.chip); i.value = b.textContent; i.focus(); });
   if (run) {
     const el = $('[data-elapsed]', main);
     window.__tick = setInterval(() => { el.textContent = fmtH(hoursOf(run)); }, 20000);
     $('[data-out]', main).onclick = async (e) => {
       e.target.disabled = true;
-      try { const r = await A('/time/clock-out', { method: 'POST', body: { note: $('#t_note').value } }); toast(`Clocked out · ${fmtH(hoursOf(r))} on ${run.client_name}`); timeStaffView(); }
+      const done = $('#t_note').value.trim();
+      const note = S ? [run.note, done].filter(Boolean).join(' · ') : done;   // salespeople keep their task and add how it went
+      try { const r = await A('/time/clock-out', { method: 'POST', body: { note } }); toast(`Clocked out · ${fmtH(hoursOf(r))} on ${title(run)}`); timeStaffView(); }
       catch (err) { toast(err.message, true); e.target.disabled = false; }
     };
     $('[data-switch]', main).onclick = async () => {
-      const c = $('#t_sw').value; if (!c) return toast('Choose the client you are moving to.', true);
-      try { await A('/time/clock-in', { method: 'POST', body: { client_id: c } }); toast('Switched client'); timeStaffView(); } catch (err) { toast(err.message, true); }
+      const c = $('#t_sw').value.trim(); if (!c) return toast(S ? 'Say what you are working on now.' : 'Choose the client you are moving to.', true);
+      try { await A('/time/clock-in', { method: 'POST', body: S ? { client_id: 'internal', note: c } : { client_id: c } }); toast(S ? 'Switched' : 'Switched client'); timeStaffView(); } catch (err) { toast(err.message, true); }
     };
   } else {
     $('[data-in]', main).onclick = async (e) => {
-      const c = $('#t_c').value; if (!c) return toast('Choose the client first.', true);
+      const c = S ? 'internal' : $('#t_c').value, n = $('#t_n').value.trim();
+      if (S && !n) return toast('Say what you are working on first.', true);
+      if (!c) return toast('Choose the client first.', true);
       e.target.disabled = true;
-      try { await A('/time/clock-in', { method: 'POST', body: { client_id: c, note: $('#t_n').value } }); toast('Clocked in'); timeStaffView(); }
+      try { await A('/time/clock-in', { method: 'POST', body: { client_id: c, note: n } }); toast('Clocked in'); timeStaffView(); }
       catch (err) { toast(err.message, true); e.target.disabled = false; }
     };
   }
