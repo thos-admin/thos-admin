@@ -372,6 +372,8 @@ let token = localStorage.getItem('thos_token');
 let ME = null;               // { role: 'admin' | 'sales', name }
 const isOwner = () => !!ME && ME.role === 'admin';
 const homeView = () => !ME ? '' : ME.role === 'admin' ? 'dashboard' : ME.role === 'staff' ? 'time' : 'leads';
+// pages each login can open: salespeople get Leads and Time, employees get Time
+const allowedViews = () => !ME ? [] : ME.role === 'staff' ? ['time'] : ME.role === 'sales' ? ['leads', 'time'] : null;
 const cache = {};
 
 async function api(path, opts = {}) {
@@ -1318,7 +1320,7 @@ async function timeOwnerView() {
     <div class="dash-grid" style="grid-template-columns:1fr 1fr;margin-bottom:16px" data-sum></div>
     <div class="card table-wrap" data-list><p class="empty">Loading…</p></div>`;
   const [all, users, cl] = await Promise.all([A('/time'), A('/users'), A('/time/clients')]);
-  const staff = users.filter(u => u.role === 'staff');
+  const staff = users;   // everyone who can clock in: employees and salespeople
   $('[data-add]', main).onclick = () => editTime({}, staff, cl);
   const running = all.filter(e => !e.ended_at);
   $('[data-now]', main).innerHTML = running.length ? `<div class="now-chips">${running.map(e => `<span>● ${esc(e.user_name)} · ${esc(e.client_name)} · since ${hm(e.started_at)}</span>`).join('')}</div>` : '';
@@ -1328,7 +1330,7 @@ async function timeOwnerView() {
     ['Hours today', fmtH(H(e => dateSA(e.started_at) === todaySA())), running.length ? `${running.length} clocked in now` : 'Nobody clocked in'],
     ['Hours this week', fmtH(H(e => dateSA(e.started_at) >= weekStartSA())), 'Since Monday'],
     ['Hours this month', fmtH(H(e => inTimePeriod(e, 'month'))), MONTHS[new Date().getMonth()]],
-    ['Employees', staff.filter(u => u.active).length, '<a href="#settings">Add or change in Settings</a>'],
+    ['People clocking in', staff.filter(u => u.active).length, '<a href="#settings">Add or change in Settings</a>'],
   ].map(([l, v, n]) => `<div class="card kpi"><div class="k-label">${l}</div><div class="k-val">${v}</div><div class="k-note">${n}</div></div>`).join('');
   const tb = $('.toolbar', main);
   $('[data-u]', tb).innerHTML += [...new Set(all.map(e => e.user_name))].sort().map(n => `<option>${esc(n)}</option>`).join('');
@@ -1392,7 +1394,7 @@ async function teamSection(el) {
   try { users = await A('/users'); } catch (e) { el.innerHTML = `<p class="muted">${esc(e.message)}</p>`; return; }
   el.innerHTML = `<div class="card" style="padding:22px;max-width:760px;margin-top:18px">
     <div class="card-h" style="padding:0 0 10px"><h2>Team logins</h2><button class="btn sm primary" type="button" data-adduser>Add person</button></div>
-    <p class="muted" style="margin:0 0 12px;font-size:14px">Salespeople only see Leads. Employees only see Time, where they clock in and out per client. Each person gets their own password, and that's all they type to log in.</p>
+    <p class="muted" style="margin:0 0 12px;font-size:14px">Salespeople see Leads and Time. Employees only see Time, where they clock in and out per client. Each person gets their own password, and that's all they type to log in.</p>
     ${users.length ? `<table class="t"><thead><tr><th>Name</th><th>Role</th><th>Last activity</th><th></th></tr></thead><tbody>${users.map(u => `<tr class="static">
       <td><strong>${esc(u.name)}</strong>${u.active ? '' : ' <span class="pill mute">Switched off</span>'}</td><td>${u.role === 'staff' ? 'Employee' : 'Salesperson'}</td><td>${u.last_at ? dtt(u.last_at) : '<span class="muted">–</span>'}</td>
       <td style="white-space:nowrap;text-align:right"><button class="btn sm" type="button" data-pw="${u.id}">New password</button> <button class="btn sm" type="button" data-act="${u.id}" data-on="${u.active}">${u.active ? 'Switch off' : 'Switch on'}</button></td></tr>`).join('')}</tbody></table>`
@@ -1401,7 +1403,7 @@ async function teamSection(el) {
   $('[data-adduser]', el).onclick = () => {
     const form = document.createElement('form'); form.className = 'fgrid'; form.noValidate = true;
     form.innerHTML = `<div class="f full"><label for="u_n">Name</label><input id="u_n" name="name" placeholder="For example: Ahmed Khan"></div>
-      <div class="f"><label for="u_r">Role</label><select id="u_r" name="role"><option value="sales">Salesperson (Leads only)</option><option value="staff">Employee (Time only)</option></select></div>
+      <div class="f"><label for="u_r">Role</label><select id="u_r" name="role"><option value="sales">Salesperson (Leads + Time)</option><option value="staff">Employee (Time only)</option></select></div>
       <div class="f full"><label for="u_p">Their password</label><input id="u_p" name="password" type="text" placeholder="At least 6 characters"></div><p class="form-err full" hidden></p>`;
     const foot = document.createElement('div'); foot.style.cssText = 'display:contents';
     foot.innerHTML = `<div class="right"><button class="btn" type="button" data-cancel>Cancel</button><button class="btn primary" type="button" data-save>Create login</button></div>`;
@@ -1790,7 +1792,7 @@ async function route() {
   if (!ME) return;   // not logged in yet
   clearInterval(window.__tick);
   let h = location.hash.slice(1) || homeView();
-  if (!isOwner() && !h.startsWith(homeView())) { h = homeView(); history.replaceState(null, '', '#' + h); }
+  if (!isOwner() && !allowedViews().includes(h.split('/')[0])) { h = homeView(); history.replaceState(null, '', '#' + h); }
   const [view, arg] = h.split('/');
   $('#app').classList.remove('menu');
   document.querySelectorAll('.side a.nav').forEach(a => a.classList.toggle('active', a.dataset.v === (view === 'client' ? 'clients' : view)));
@@ -1812,7 +1814,7 @@ async function start() {
   $('#login').hidden = true; $('#app').hidden = false;
   try { ME = await A('/me'); } catch { return; }
   document.body.classList.toggle('limited', !isOwner());
-  document.querySelectorAll('.side .nav').forEach(a => a.classList.toggle('allow', a.dataset.v === homeView()));
+  document.querySelectorAll('.side .nav').forEach(a => a.classList.toggle('allow', !isOwner() && allowedViews().includes(a.dataset.v)));
   $('#whoAmI').textContent = 'Logged in as ' + ME.name;
   refreshLeadBadge(); route();
 }
