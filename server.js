@@ -452,7 +452,6 @@ const DOC_SELECT = `
     (select max(tx_date) from transactions t where t.doc_id = d.id and t.type = 'payment') as paid_on,
     (select doc_no from documents x where x.id = d.converted_to) as converted_no,
     case when d.kind = 'quote' or d.status = 'cancelled' then d.status
-         when d.manual_status is not null then d.manual_status
          when coalesce((select sum(amount) from transactions t where t.doc_id = d.id and t.type = 'payment'), 0) >= d.total - 0.005 then 'paid'
          when coalesce((select sum(amount) from transactions t where t.doc_id = d.id and t.type = 'payment'), 0) > 0 then 'partial'
          else 'unpaid' end as state
