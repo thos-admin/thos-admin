@@ -270,9 +270,13 @@ body.limited .side .nav:not(.allow), body.limited .side-group, body.limited .sid
 .doc-status{display:flex !important;flex-direction:row !important;flex-wrap:wrap;gap:10px;align-items:center;background:var(--bg);border-radius:10px;padding:10px 12px}
 .doc-acts{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
 .doc-lines{border:1px solid var(--line);border-radius:12px;padding:6px 10px 10px}
-.dl-h,.dl-row{display:grid;grid-template-columns:1fr 120px 70px 28px;gap:8px;align-items:center}
+.dl-h,.dl-row{display:grid;grid-template-columns:1fr 64px 110px 100px 56px 26px;gap:8px;align-items:center}
+.dl-t{text-align:right;font-size:14px;white-space:nowrap}
+.dep{display:grid;grid-template-columns:1fr 56px;gap:6px} .dep select{padding:6px;border:1px solid var(--line-2);border-radius:8px;font:inherit}
+.danger-ghost{color:var(--bad) !important;border-color:#f0c9c4 !important}
+.danger-ghost:hover{background:#fdecea !important}
 .dl-h{font-size:12px;color:var(--muted);font-weight:600;padding:6px 2px;border-bottom:1px solid var(--line)}
-.dl-h span:nth-child(2){text-align:right} .dl-h span:nth-child(3){text-align:center}
+.dl-h span:nth-child(2),.dl-h span:nth-child(3),.dl-h span:nth-child(4){text-align:right} .dl-h span:nth-child(5){text-align:center}
 .dl-row{padding:6px 0;border-bottom:1px solid var(--line)}
 .dl-row input.dl-d{width:100%;padding:8px 9px;border:1px solid var(--line-2);border-radius:8px;font:inherit}
 .dl-row.head input.dl-d{font-weight:700;background:var(--bg)}
@@ -283,7 +287,7 @@ body.limited .side .nav:not(.allow), body.limited .side-group, body.limited .sid
 .dl-tot > div{display:grid;grid-template-columns:1fr 130px;align-items:center;gap:8px} .dl-tot > div span{text-align:right;color:var(--muted);font-weight:600}
 .dl-tot b{text-align:right} .dl-tot .due b{font-size:18px} .dl-tot .muted{display:block;text-align:right;font-size:13px}
 .linkbtn{border:0;background:none;color:var(--info,#2563eb);font:inherit;font-size:12px;cursor:pointer;text-decoration:underline;padding:0 0 0 4px}
-@media (max-width:700px){.dl-h,.dl-row{grid-template-columns:1fr 90px 44px 24px;gap:6px}.lv-req{flex-direction:column;align-items:flex-start}}
+@media (max-width:700px){.dl-h{display:none}.dl-row{grid-template-columns:52px 1fr 80px 40px 22px;gap:6px}.dl-row .dl-d{grid-column:1 / -1}.dl-row.head{grid-template-columns:1fr 22px}.dl-row.head span{display:none}.lv-req{flex-direction:column;align-items:flex-start}}
 .task-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .task-chips .chip{border:1px solid var(--line-2);background:#fff;border-radius:999px;padding:5px 11px;font:inherit;font-size:13px;cursor:pointer}
 .task-chips .chip:hover{border-color:var(--night)}
@@ -1370,7 +1374,7 @@ async function leaveOwnerView() {
 /* ================= invoices & quotes ================= */
 const docNo = (d) => String(d.doc_no || '').padStart(6, '0');
 const docName = (d) => `${d.kind === 'quote' ? 'Quote' : 'Invoice'} ${docNo(d)}`;
-const docItems = (d) => { try { const j = JSON.parse(d.items || '[]'); return Array.isArray(j) ? j : []; } catch { return []; } };
+const docItems = (d) => { let j = []; try { j = JSON.parse(d.items || '[]'); } catch {} return (Array.isArray(j) ? j : []).map(i => i.heading ? i : { ...i, qty: i.qty ?? 1, price: i.price ?? num(i.amount), amount: i.amount ?? num(i.qty ?? 1) * num(i.price) }); };
 const docState = (d) => d.kind === 'invoice' && ['unpaid', 'partial'].includes(d.state) && d.due_date && String(d.due_date).slice(0, 10) < todayISO() ? 'overdue' : d.state;
 const docOwed = (d) => d.kind === 'invoice' && d.state !== 'cancelled' ? Math.max(0, num(d.total) - num(d.paid)) : 0;
 const DOC_NOTES = { quote: 'A deposit is required to commence the project.', invoice: 'Please use the invoice number as your payment reference.' };
@@ -1396,7 +1400,7 @@ async function invoicesView() {
     ['Unpaid invoices', money(inv.reduce((a, d) => a + docOwed(d), 0)), `${inv.filter(d => docOwed(d) > 0).length} invoices`, overdue.length > 0, 'unpaid'],
     ['Overdue', money(overdue.reduce((a, d) => a + docOwed(d), 0)), `${overdue.length} past their due date`, overdue.length > 0, 'overdue'],
     ['Invoiced this month', money(inv.filter(d => String(d.issue_date).slice(0, 7) === mth).reduce((a, d) => a + num(d.total), 0)), `${inv.filter(d => String(d.issue_date).slice(0, 7) === mth).length} invoices`, false, ''],
-    ['Open quotes', money(openQ.reduce((a, d) => a + num(d.total), 0)), `${openQ.length} waiting for the client`, false, 'open'],
+    ['Open quotes', money(openQ.reduce((a, d) => a + num(d.subtotal), 0)), `${openQ.length} waiting for the client`, false, 'open'],
   ].map(([l, v, n, bad, f]) => `<button type="button" class="card kpi pick ${bad ? 'alert' : ''}" data-f="${f}"><div class="k-label">${l}</div><div class="k-val">${v}</div><div class="k-note">${n}</div></button>`).join('');
   const tb = $('.toolbar', main);
   $('input', tb).value = st.q || ''; $('[data-k]', tb).value = st.k || ''; $('[data-s]', tb).value = st.s || '';
@@ -1413,10 +1417,12 @@ async function invoicesView() {
       <td style="white-space:nowrap"><span class="pill ${d.kind === 'quote' ? 'mute' : 'info'}">${d.kind === 'quote' ? 'Quote' : 'Invoice'}</span> <strong>${docNo(d)}</strong></td>
       <td><strong>${esc(d.client_name || '–')}</strong><div class="m-only muted" style="font-size:12px">${dt(d.issue_date)}</div></td>
       <td class="d-only">${dt(d.issue_date)}</td><td class="d-only">${d.kind === 'invoice' ? dt(d.due_date) : '<span class="muted">–</span>'}</td>
-      <td class="money">${money(d.total)}${d.state === 'partial' ? `<div class="muted" style="font-size:12px">${money(docOwed(d))} left</div>` : ''}</td>
+      <td class="money">${money(d.kind === 'quote' ? d.subtotal : d.total)}${d.state === 'partial' ? `<div class="muted" style="font-size:12px">${money(docOwed(d))} left</div>` : ''}</td>
       <td>${pill(docState(d))}${d.kind === 'quote' && d.converted_no ? `<div class="muted" style="font-size:12px">→ Invoice ${String(d.converted_no).padStart(6, '0')}</div>` : ''}</td>
-      <td style="white-space:nowrap;text-align:right"><button class="btn sm" type="button" data-pdf="${d.id}">PDF</button></td></tr>`).join('')}</tbody></table>`;
-    card.querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = (e) => { if (e.target.closest('[data-pdf]')) return; docForm(all.find(d => String(d.id) === tr.dataset.id)); });
+      <td style="white-space:nowrap;text-align:right"><button class="btn sm" type="button" data-edit="${d.id}">Edit</button> <button class="btn sm" type="button" data-pdf="${d.id}">PDF</button> <button class="btn sm danger-ghost" type="button" data-del="${d.id}" title="Delete" aria-label="Delete ${docName(d)}">Delete</button></td></tr>`).join('')}</tbody></table>`;
+    card.querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = (e) => { if (e.target.closest('[data-pdf],[data-del],[data-edit]')) return; docForm(all.find(d => String(d.id) === tr.dataset.id)); });
+    card.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => docForm(all.find(d => String(d.id) === b.dataset.edit)));
+    card.querySelectorAll('[data-del]').forEach(b => b.onclick = () => deleteDoc(all.find(d => String(d.id) === b.dataset.del), () => { bust(); invoicesView(); }));
     card.querySelectorAll('[data-pdf]').forEach(b => b.onclick = () => openDoc(all.find(d => String(d.id) === b.dataset.pdf)));
   };
   tb.addEventListener('input', draw); tb.addEventListener('change', draw); draw();
@@ -1444,11 +1450,12 @@ async function docForm(d) {
     <div class="f"><label for="d_dt">Date</label><input id="d_dt" type="date" value="${String(d.issue_date || todayISO()).slice(0, 10)}"></div>
     <div class="f" data-duef><label for="d_due">Due date</label><input id="d_due" type="date" value="${d.due_date ? String(d.due_date).slice(0, 10) : addDays(todayISO(), 7)}"></div>
     <div class="f full"><label>Lines</label>
-      <div class="doc-lines"><div class="dl-h"><span>Details</span><span>Amount (R)</span><span title="Shown under Per Month Costs, not added to the total">Per month</span><span></span></div><div data-lines></div>
+      <div class="doc-lines"><div class="dl-h"><span>Details</span><span>Qty</span><span>Unit price (R)</span><span>Total</span><span title="Shown under Monthly costs, not added to the total">Monthly</span><span></span></div><div data-lines></div>
         <div class="dl-add"><button type="button" class="btn sm" data-addline>+ Add line</button><button type="button" class="btn sm" data-addhead>+ Add heading</button>
           <select data-pick aria-label="Add from price list"><option value="">+ Add from price list…</option>${CONTRACT_SERVICES.map((c, i) => `<option value="${i}">${esc(c.name)}: ${esc(c.desc)}</option>`).join('')}</select></div>
         <div class="dl-tot"><div><span>Sub total</span><b data-sub>R 0.00</b></div>
-          <div><span>Deposit <button type="button" class="linkbtn" data-half>50%</button></span><input id="d_dep" class="amt" inputmode="decimal" value="${num(d.deposit) || ''}" placeholder="0"></div>
+          <div><span>Deposit</span><div class="dep"><input id="d_dep" class="amt" inputmode="decimal" value="${d.deposit_pct != null ? num(d.deposit_pct) : num(d.deposit) || ''}" placeholder="0"><select id="d_depm" aria-label="Deposit as amount or percentage"><option value="R"${d.deposit_pct == null ? ' selected' : ''}>R</option><option value="%"${d.deposit_pct != null ? ' selected' : ''}>%</option></select></div></div>
+          <div class="muted" data-depnote></div>
           <div class="due"><span>Total due</span><b data-tot>R 0.00</b></div><div class="muted" data-mon></div></div></div></div>
     <div class="f full"><label for="d_n">Notes</label><textarea id="d_n" rows="2">${esc(isNew ? DOC_NOTES[kind] : d.notes || '')}</textarea></div>
     <p class="form-err full" hidden></p>`;
@@ -1458,19 +1465,27 @@ async function docForm(d) {
   const err = $('.form-err', form), amt = (el) => Number(String(el.value).replace(/[^0-9.\-]/g, '')) || 0;
   const lineRow = (it = {}) => {
     const r = document.createElement('div'); r.className = 'dl-row' + (it.heading ? ' head' : '');
+    const price = it.price !== undefined ? it.price : it.amount;
     r.innerHTML = it.heading
-      ? `<input class="dl-d" value="${esc(it.desc || '')}" placeholder="Heading, e.g. Per Month Costs" aria-label="Heading"><span></span><span></span><button type="button" class="o-x" aria-label="Remove">×</button>`
-      : `<input class="dl-d" value="${esc(it.desc || '')}" placeholder="For example: Landing Page Website" aria-label="Details"><input class="amt dl-a" inputmode="decimal" value="${it.amount !== undefined && it.amount !== '' ? num(it.amount) : ''}" placeholder="0" aria-label="Amount">
-        <label class="dl-m"><input type="checkbox"${it.monthly ? ' checked' : ''} aria-label="Per month"></label><button type="button" class="o-x" aria-label="Remove">×</button>`;
+      ? `<input class="dl-d" value="${esc(it.desc || '')}" placeholder="Heading, e.g. Website package" aria-label="Heading"><span></span><span></span><span></span><span></span><button type="button" class="o-x" aria-label="Remove">×</button>`
+      : `<input class="dl-d" value="${esc(it.desc || '')}" placeholder="For example: Landing Page Website" aria-label="Details">
+        <input class="amt dl-q" inputmode="decimal" value="${it.qty !== undefined ? num(it.qty) : 1}" aria-label="Quantity">
+        <input class="amt dl-p" inputmode="decimal" value="${price !== undefined && price !== '' ? num(price) : ''}" placeholder="0" aria-label="Unit price">
+        <b class="dl-t">R 0.00</b>
+        <label class="dl-m"><input type="checkbox"${it.monthly ? ' checked' : ''} aria-label="Monthly"></label><button type="button" class="o-x" aria-label="Remove">×</button>`;
     $('.o-x', r).onclick = () => { r.remove(); totals(); };
     $('[data-lines]', form).appendChild(r); return r;
   };
   const read = () => [...form.querySelectorAll('.dl-row')].map(r => r.classList.contains('head') ? { desc: $('.dl-d', r).value.trim(), heading: true }
-    : { desc: $('.dl-d', r).value.trim(), amount: amt($('.dl-a', r)), monthly: $('.dl-m input', r).checked }).filter(i => i.desc);
+    : (() => { const q = $('.dl-q', r).value.trim() === '' ? 1 : amt($('.dl-q', r)), p = amt($('.dl-p', r)); return { desc: $('.dl-d', r).value.trim(), qty: q, price: p, amount: Math.round(q * p * 100) / 100, monthly: $('.dl-m input', r).checked }; })()).filter(i => i.desc);
+  const depOf = (sub) => { const v = Math.max(0, amt($('#d_dep'))); return Math.min(sub, $('#d_depm').value === '%' ? Math.round(sub * Math.min(100, v) / 100 * 100) / 100 : v); };
   const totals = () => {
+    form.querySelectorAll('.dl-row:not(.head)').forEach(r => { const q = $('.dl-q', r).value.trim() === '' ? 1 : amt($('.dl-q', r)); $('.dl-t', r).textContent = money(q * amt($('.dl-p', r))); });
     const its = read().filter(i => !i.heading), sub = its.filter(i => !i.monthly).reduce((a, i) => a + i.amount, 0), mon = its.filter(i => i.monthly).reduce((a, i) => a + i.amount, 0);
-    $('[data-sub]', form).textContent = money(sub); $('[data-tot]', form).textContent = money(sub - Math.max(0, amt($('#d_dep'))));
-    $('[data-mon]', form).textContent = mon ? `Plus ${money(mon)} per month (shown under Per Month Costs)` : '';
+    const dep = depOf(sub);
+    $('[data-sub]', form).textContent = money(sub); $('[data-tot]', form).textContent = money(sub - dep);
+    $('[data-depnote]', form).textContent = dep ? ($('#d_depm').value === '%' ? `Deposit = ${money(dep)}` : sub ? `That's ${Math.round(dep / sub * 1000) / 10}% of the subtotal` : '') : '';
+    $('[data-mon]', form).textContent = mon ? `Plus ${money(mon)} per month (shown under Monthly costs)` : '';
   };
   (items.length ? items : [{}]).forEach(lineRow);
   form.addEventListener('input', totals); form.addEventListener('change', totals);
@@ -1479,11 +1494,11 @@ async function docForm(d) {
   $('[data-pick]', form).onchange = (e) => {
     const c = CONTRACT_SERVICES[e.target.value]; e.target.value = ''; if (!c) return;
     const blank = [...form.querySelectorAll('.dl-row:not(.head)')].find(r => !$('.dl-d', r).value.trim()); if (blank) blank.remove();
-    if (c.once) lineRow({ desc: c.desc, amount: c.once });
-    if (c.monthly) lineRow({ desc: c.name === 'Web Dev' ? 'Hosting & Maintenance (Upto 1 Hour of Free Changes)' : c.once ? c.desc + ' (monthly support)' : c.desc, amount: c.monthly, monthly: true });
+    if (c.once) lineRow({ desc: c.desc, qty: 1, price: c.once });
+    if (c.monthly) lineRow({ desc: c.name === 'Web Dev' ? 'Hosting & Maintenance (Upto 1 Hour of Free Changes)' : c.once ? c.desc + ' (monthly support)' : c.desc, qty: 1, price: c.monthly, monthly: true });
     totals();
   };
-  $('[data-half]', form).onclick = () => { const sub = read().filter(i => !i.heading && !i.monthly).reduce((a, i) => a + i.amount, 0); $('#d_dep').value = Math.round(sub / 2 * 100) / 100; totals(); };
+
   const setKind = (k) => {
     kind = k;
     form.querySelectorAll('[data-kind]').forEach(b => b.classList.toggle('on', b.dataset.kind === k));
@@ -1494,13 +1509,15 @@ async function docForm(d) {
   };
   if (isNew) { form.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => setKind(b.dataset.kind)); setKind(kind); }
   else $('[data-duef] label', form).textContent = d.kind === 'quote' ? 'Valid until' : 'Due date';
-  if (locked) form.querySelectorAll('input,select,textarea,.dl-add button,.o-x,[data-half]').forEach(el => el.disabled = true);
+  if (locked) form.querySelectorAll('input,select,textarea,.dl-add button,.o-x').forEach(el => el.disabled = true);
   totals();
   $('[data-x]', m.el).onclick = m.close;
   const after = () => { bust(); route(); };
   const save = async (pdf) => {
     err.hidden = true;
-    const body = { kind, client_id: $('#d_c').value, bill_to: $('#d_bt').value, issue_date: $('#d_dt').value, due_date: $('#d_due').value, items: read(), deposit: amt($('#d_dep')), notes: $('#d_n').value };
+    const pctMode = $('#d_depm').value === '%';
+    const body = { kind, client_id: $('#d_c').value, bill_to: $('#d_bt').value, issue_date: $('#d_dt').value, due_date: $('#d_due').value, items: read(),
+      deposit: pctMode ? 0 : amt($('#d_dep')), deposit_pct: pctMode && $('#d_dep').value.trim() !== '' ? amt($('#d_dep')) : null, notes: $('#d_n').value };
     if (!body.client_id) { err.hidden = false; err.textContent = 'Choose the client.'; return; }
     if (!body.items.filter(i => !i.heading).length) { err.hidden = false; err.textContent = 'Add at least one line.'; return; }
     const win = pdf ? window.open('', '_blank') : null;
@@ -1518,10 +1535,16 @@ async function docForm(d) {
   const rs = $('[data-restore]', form); if (rs) rs.onclick = () => act('restore', () => 'Restored');
   const pn = $('[data-pdfnow]', form); if (pn) pn.onclick = () => openDoc(d);
   const py = $('[data-pay]', form); if (py) py.onclick = () => payDoc(d, () => { m.close(); after(); });
-  const dl = $('[data-del]', m.el); if (dl) dl.onclick = async () => {
-    if (!confirm(`Delete ${docName(d)} completely?${d.kind === 'invoice' && d.state !== 'cancelled' ? ` Its ${money(d.total)} comes off the client's balance.` : ''} To keep a record, use Cancel instead.`)) return;
-    try { await A('/documents/' + d.id, { method: 'DELETE' }); m.close(); toast('Deleted'); after(); } catch (x) { toast(x.message, true); }
-  };
+  const dl = $('[data-del]', m.el); if (dl) dl.onclick = () => deleteDoc(d, () => { m.close(); after(); });
+}
+
+async function deleteDoc(d, after) {
+  const pays = num(d.paid);
+  const msg = d.kind === 'invoice'
+    ? `Delete ${docName(d)} for ${d.client_name || 'this client'}?\n\n${d.state !== 'cancelled' ? `${money(d.total)} comes off their balance.` : ''}${pays ? `\nThe ${money(pays)} paid against it is also removed from Transactions.` : ''}\n\nThis can't be undone.`
+    : `Delete ${docName(d)}? This can't be undone.`;
+  if (!confirm(msg)) return;
+  try { await A('/documents/' + d.id, { method: 'DELETE' }); toast(`${docName(d)} deleted`); after && after(); } catch (x) { toast(x.message, true); }
 }
 
 function payDoc(d, after) {
@@ -1550,80 +1573,129 @@ async function openDoc(d, win) {
   win.document.open(); win.document.write(docHTML(d, brand(s), c)); win.document.close();
 }
 
+const THOS_QR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAEsCAAAAABcFtGpAAAEPklEQVR42u3d0XLjKgwAUHQn///L2rc7uzP12BBBsX30tt00aU4FsQrIkU1cjf8QwIIFCxYsWAhgwYJ1o/j8+88oe+LDMirGHjDy1eq3IbM6InLSr+QodeL6A/Lsu06/Wvw2Pm3aq5jgYQlYsGDBggVrZfx/jZcJ60WF9IVC+KR8GquCfixcemqc0jdx9DZklmEICxYsWAIWLFiwHlHu9JQw2fEMHYszg6s7g28jZVZHORiwzFmwYMGCJWA9ECuu//eP10Mps+5Y7qxNrTxNt1ibTzILFixYsGAJWLDejLXddjeZtXO507Uik4XPJbMMQ1iwYAlYsGDd+qI0Y84xhslLQkWtFWTWxHIn5/wGxzazTc0dmWWChwULFiwBC9b9/wa/W1OpGLsSDZk1MbO27TzWVwSFOcsEDwsWLAEL1gZY6bYyv7TlaBg+4+tX1oh6u8zaYhzmBs9ggocFCxYsWAIWrOdh5VgLpuuHe7Qq2LzcKb2RTbbW0X9gbGUm6xZ0dGabl1nvvknRhdVrmWWChwULFiwB69ZLYQWvHNth5dCtQ3uaVp9WXEdPm5N2dhqGsGDBggVLwIIFa6typ6dOyNLNegf9uTsuxYuPNB08Omu7no0VNqUHdvK8aXWMlXWG4Q1bnLfZDVj+GqdhgvdpCAsWLAEL1hbXWXmHJnRtyfLPp69YicLGa6fflmu3bRqGNrP91uCUWT4NYcGCpVWBkFnvxopp14vnqztZW/FlYaHYU0UN/2iG4axhGEFJZsGCBQsWLAGrDCti7Z+b71HCR9YWKzn21a4qKscWo063HCl32qtXd9IE79MQFiwBCxas5x0ayBvfeKh+M1sbO3mTX/d2i7V7BvPgEIazO+YsWLBgwRKwYMHSme1lWD372rJ9u4Mt156hSjew3WAYxi0GV0w7xiOzfBrCggULloC1Fmv4MFlu1sLg9M1Fnm39Gu5lkLs2ecjRmsswNGfBggULloClVYHMapv+WVmOyaw2qa/D2jWEs12CPeeYKrqQ//zoz2P6qrX5N8UyDGHBggULloB1a6z8/dZtRw+QWRVdu0tTJNem1ulWxcFbFz2wEXW0WdvzDENYsGDBgiVgvfv+hsN3S5VZSzIrKy+fx7o9DDe/y0n1lMyCBQsWLFgCFqynlTvRKjuzRceWo+EFAZk1q69DRfXQcbAoRkuqwZ9nRdfu99yYxzCEBQsWLFgC1kOwZp1SG74wlFn3Wzc8KDry67L85zsTxdh9XT+PToV0dscEDwsWLAELFqxNSyOZdZtyJ+csvFxov3298tG1u2BMwzJnwYIFC5aAtfaidFqh8f1fgouP8cis4szKScl3Xs7kl8sxvY+WWSZ4WLBgwRKwYGlV0LZpFCWz5mVWLNir9u0LZ8F5njBnmeBhwYIlYMGC5Y5ObebGl+J3JLO2u++OOQuWgAULFixYsAQsWMvjD94n2JF6tcaNAAAAAElFTkSuQmCC';
 function docHTML(d, B, c) {
-  const e = esc, Q = d.kind === 'quote', no = docNo(d), LOGO = 'https://cdn.shopify.com/s/files/1/0613/0515/9770/files/Untitled_design_13.png?v=1723892185';
-  const R$ = (n) => 'R' + num(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const ddmmyyyy = (iso) => { if (!iso) return ''; const [y, mo, da] = String(iso).slice(0, 10).split('-'); return `${da}/${mo}/${y}`; };
+  const e = esc, Q = d.kind === 'quote', no = docNo(d), KIND = Q ? 'Quote' : 'Invoice';
+  const LOGO = 'https://cdn.shopify.com/s/files/1/0613/0515/9770/files/Untitled_design_13.png?v=1723892185';
+  const R$ = (n) => 'R ' + num(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/,/g, ' ');
+  const longDate = (iso) => { if (!iso) return '–'; const [y, mo, da] = String(iso).slice(0, 10).split('-'); return `${+da} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][mo - 1]} ${y}`; };
+  const qtyTxt = (q) => num(q) % 1 ? num(q).toFixed(2).replace(/0$/, '') : String(num(q));
   const its = docItems(d), once = its.filter(i => i.heading || !i.monthly), mon = its.filter(i => !i.heading && i.monthly);
   const addr = (/\n/.test(B.address || '') ? String(B.address).split('\n') : String(B.address || '').split(',')).map(x => x.trim()).filter(Boolean);
-  const bank = String(B.bank_details || '').split('\n').map(x => x.trim()).filter(Boolean);
+  const bank = String(B.bank_details || '').split('\n').map(x => x.trim()).filter(Boolean).map(l => { const i = l.indexOf(':'); return i > 0 ? [l.slice(0, i).trim(), l.slice(i + 1).trim()] : ['', l]; });
   const site = String(B.website || 'www.thehouseofservices.co.za').replace(/^https?:\/\//, '');
-  const qr = 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=0&data=' + encodeURIComponent('https://' + site);
-  const rows = (list) => list.map(i => i.heading ? `<tr class="hd"><td colspan="2">${e(i.desc)}</td></tr>` : `<tr><td>${e(i.desc)}</td><td class="r">${R$(i.amount)}</td></tr>`).join('');
-  const paid = d.kind === 'invoice' && d.state === 'paid', cancelled = d.state === 'cancelled';
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${Q ? 'Quote' : 'Invoice'} ${no} · ${e(d.client_name || '')}</title>
+  const qr = THOS_QR;   // your own QR code (links to Linktr.ee/houseofservices)
+  const who = String(c.contact_person || '').trim().split(/\s+/)[0] || d.client_name || 'there';
+  const paid = d.kind === 'invoice' && d.state === 'paid', cancelled = d.state === 'cancelled', part = d.kind === 'invoice' && d.state === 'partial';
+  const depPct = d.deposit_pct != null ? num(d.deposit_pct) : num(d.subtotal) ? Math.round(num(d.deposit) / num(d.subtotal) * 1000) / 10 : 0;
+  let n = 0;
+  const rows = (list) => list.map(i => i.heading ? `<tr class="sec"><td colspan="4">${e(i.desc)}</td></tr>`
+    : `<tr><td><span class="ln">${++n}</span>${e(i.desc)}</td><td class="c">${qtyTxt(i.qty)}</td><td class="r">${R$(i.price)}</td><td class="r b">${R$(i.amount)}</td></tr>`).join('');
+  const monTotal = mon.reduce((a, i) => a + num(i.amount), 0);
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${KIND} ${no} · ${e(d.client_name || '')}</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-:root{--red:#b8270f;--line:#a8a23c;--ink:#111}
+:root{--n:#0b1320;--n2:#1b2840;--y:#FFC629;--y2:#fff6d6;--ink:#1d2433;--mut:#64708a;--line:#e3e7ef;--bg:#f6f8fb;--good:#1d7a3e}
 *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-html{background:#e9edf3} body{margin:0;font:10.5pt/1.35 Arial,Helvetica,sans-serif;color:var(--ink)}
-.bar{position:sticky;top:0;z-index:5;background:#0b1320;color:#fff;display:flex;gap:10px;align-items:center;justify-content:space-between;padding:12px 18px;font:600 14px Arial,sans-serif}
-.bar button{background:#FFC629;color:#0b1320;border:0;border-radius:10px;padding:10px 18px;font:700 14px Arial,sans-serif;cursor:pointer}
+html{background:#e9edf3} body{margin:0;font:10pt/1.5 Inter,system-ui,Arial,sans-serif;color:var(--ink)}
+.bar{position:sticky;top:0;z-index:5;background:var(--n);color:#fff;display:flex;gap:10px;align-items:center;justify-content:space-between;padding:12px 18px;font:600 14px Inter,Arial,sans-serif}
+.bar button{background:var(--y);color:var(--n);border:0;border-radius:10px;padding:10px 18px;font:700 14px Inter,Arial,sans-serif;cursor:pointer}
 .bar small{color:#9fb0c8;font-weight:500}
-.page{width:210mm;height:297mm;margin:18px auto;background:#fff;box-shadow:0 10px 30px -12px rgba(11,19,32,.35);position:relative;padding:13mm 16mm 20mm 25mm;overflow:hidden}
-.top{display:flex;justify-content:space-between;align-items:flex-start}
-.logo{background:#0b1320;width:56mm;height:22mm;display:flex;align-items:center;justify-content:center;overflow:hidden}
-.logo img{width:100%;height:100%;object-fit:contain}
-.logo b{color:#fff;font:700 10pt Arial;letter-spacing:.1em;text-align:center}
-.no{font-weight:700;font-size:12pt;line-height:1.5;text-align:left;min-width:46mm}
-.from{margin-top:2mm;font-size:10pt;line-height:1.45}
-h3{color:var(--red);font:700 11.5pt Georgia,'Times New Roman',serif;margin:7mm 0 1mm;letter-spacing:.02em}
-.to{font-size:10pt;line-height:1.4;white-space:pre-line}
-table.items{width:100%;border-collapse:collapse;margin-top:10mm;font-size:10pt}
-table.items th{color:var(--red);font-weight:700;text-align:left;font-size:9.5pt;padding:0 0 3mm}
-table.items th.r{text-align:left;padding-left:2mm}
-table.items td{border-top:1px solid var(--line);padding:1.1mm 0}
-table.items tbody tr:last-child td{border-bottom:1px solid var(--line)}
-table.items td.r{text-align:right;background:#f6f6f6;padding-right:1mm;width:38mm}
-table.items tr.hd td{font-weight:700;padding-top:4mm;background:#fff}
-.gap td{border:0 !important;height:3mm;background:#fff !important}
-.tot{margin:5mm 0 0 auto;width:80mm;font-size:12pt}
-.tot div{display:flex;justify-content:space-between;padding:.8mm 0}
-.tot span{color:var(--red);font-weight:700;text-align:right;flex:1;padding-right:6mm}
-.tot b{font-weight:400;background:#f6f6f6;min-width:38mm;text-align:right;padding-right:1mm}
-.notes{margin-top:7mm;font-size:10pt;line-height:1.5}
-.notes u{font-weight:700}
-.pay{margin-top:6mm;font-size:10pt;line-height:1.45}
-.pay h4{color:var(--red);margin:0 0 1mm;font-size:10.5pt}
-.qr{position:absolute;right:16mm;bottom:40mm;width:30mm;height:30mm}
-.thanks{color:var(--red);font-weight:700;font-size:11pt;position:absolute;left:25mm;bottom:30mm}
-.foot{position:absolute;left:8mm;right:10mm;bottom:8mm;display:flex;justify-content:space-between;font-size:8.5pt}
-.stamp{position:absolute;right:20mm;top:42mm;border:3px solid;border-radius:6px;padding:2mm 5mm;font:800 16pt Arial;letter-spacing:.12em;transform:rotate(-8deg);opacity:.85}
-.stamp.paid{color:#1d7a3e;border-color:#1d7a3e} .stamp.cx{color:#9a9a9a;border-color:#9a9a9a}
-@page{size:A4;margin:0}
-@media print{html{background:#fff}.bar{display:none}.page{margin:0;box-shadow:none}}
-@media screen and (max-width:820px){.page{zoom:.46}}
+.sheet{width:210mm;margin:18px auto;background:#fff;box-shadow:0 10px 30px -12px rgba(11,19,32,.35);position:relative;overflow:hidden}
+.band{background:var(--n);color:#fff;padding:8mm 16mm 7mm;display:flex;justify-content:space-between;align-items:center;gap:10mm;position:relative}
+.band:after{content:"";position:absolute;left:0;right:0;bottom:0;height:2.2mm;background:var(--y)}
+.band img{height:18mm;width:auto;mix-blend-mode:lighten;display:block}
+.band .fb{font:800 13pt Montserrat,sans-serif;letter-spacing:.06em}
+.ttl{text-align:right}
+.ttl h1{margin:0;font:800 26pt/1 Montserrat,sans-serif;letter-spacing:.04em}
+.ttl h1 span{color:var(--y)}
+.ttl .no{margin-top:2mm;font:600 11pt Inter,sans-serif;color:#c8d1e0}
+.body{padding:6mm 16mm 4mm}
+.hello{font-size:10.5pt;margin:0 0 4mm}
+.hello b{font-family:Montserrat,sans-serif}
+.cards{display:grid;grid-template-columns:1.15fr 1fr 1fr;gap:4mm;margin-bottom:4mm}
+.card{background:var(--bg);border-radius:3.5mm;padding:3.2mm 4mm;font-size:9pt;line-height:1.45}
+.card .lbl{font:700 7.5pt Montserrat,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--mut);margin-bottom:1.5mm}
+.card .nm{font:700 11pt Montserrat,sans-serif;color:var(--n);margin-bottom:.5mm}
+.card.meta div{display:flex;justify-content:space-between;gap:3mm} .card.meta span{color:var(--mut)} .card.meta b{text-align:right}
+table.items{width:100%;border-collapse:separate;border-spacing:0;font-size:9.8pt}
+table.items th{background:var(--n);color:#fff;text-align:left;padding:2.3mm 3.5mm;font:700 8pt Montserrat,sans-serif;letter-spacing:.1em;text-transform:uppercase}
+table.items th:first-child{border-radius:2.5mm 0 0 2.5mm} table.items th:last-child{border-radius:0 2.5mm 2.5mm 0}
+table.items td{padding:2.1mm 3.5mm;border-bottom:1px solid var(--line);vertical-align:top}
+table.items tbody tr:nth-child(even):not(.sec) td{background:#fafbfd}
+table.items tr{break-inside:avoid}
+.c{text-align:center;width:16mm} .r{text-align:right;white-space:nowrap;width:31mm} .b{font-weight:700}
+.ln{display:inline-flex;align-items:center;justify-content:center;width:5.5mm;height:5.5mm;border-radius:50%;background:var(--y2);color:#8a6400;font:700 7.5pt Inter,sans-serif;margin-right:2.5mm;vertical-align:1px}
+tr.sec td{font:700 9.5pt Montserrat,sans-serif;color:var(--n);background:#fff !important;padding-top:4.5mm;border-bottom:2px solid var(--y)}
+.monthly{margin-top:4.5mm}
+.monthly h3,.sub-h{font:800 10.5pt Montserrat,sans-serif;color:var(--n);margin:0 0 2mm;display:flex;align-items:center;gap:2.5mm}
+.monthly h3 small{font:500 8.5pt Inter,sans-serif;color:var(--mut)}
+.monthly table.items th{background:var(--n2)}
+.bottom{display:grid;grid-template-columns:1fr 74mm;gap:7mm;margin-top:4mm;align-items:start;break-inside:avoid}
+.tot{border:1px solid var(--line);border-radius:3.5mm;overflow:hidden}
+.tot div{display:flex;justify-content:space-between;padding:1.6mm 4.5mm;font-size:9.6pt}
+.tot div + div{border-top:1px solid var(--line)}
+.tot span{color:var(--mut)}
+.tot .due{background:var(--y);border:0;padding:3.2mm 4.5mm}
+.tot .due span{color:var(--n);font:800 10.5pt Montserrat,sans-serif;letter-spacing:.04em;text-transform:uppercase}
+.tot .due b{font:800 14pt Montserrat,sans-serif;color:var(--n)}
+.tot .pm{background:var(--bg)}
+.note{background:var(--y2);border-radius:3.5mm;padding:4mm 4.5mm;font-size:9.5pt}
+.note b{font-family:Montserrat,sans-serif}
+.payrow{display:grid;grid-template-columns:1fr 24mm;gap:6mm;margin-top:4mm;padding:3mm 5mm;border:1px dashed #c9d0dc;border-radius:3.5mm;align-items:center;break-inside:avoid}
+.bank{display:grid;grid-template-columns:auto 1fr;gap:.6mm 5mm;font-size:9.5pt} .bank span{color:var(--mut)} .bank b{font-weight:600}
+.qr{text-align:center;font-size:7.5pt;color:var(--mut)} .qr img{width:21mm;height:21mm;display:block;margin:0 auto 1mm}
+.thanks{margin:3.5mm 0 0;text-align:center;font:800 13pt Montserrat,sans-serif;color:var(--n)}
+.thanks span{color:#d39b00}
+.contact{text-align:center;color:var(--mut);font-size:8.5pt;margin:.5mm 0 0}
+.foot-line{height:2.2mm;background:var(--y);margin-top:3mm}
+.foot{margin-top:3mm;background:var(--n);color:#9fb0c8;font-size:8pt;padding:3.5mm 16mm;display:flex;justify-content:space-between}
+.stamp{position:absolute;right:68mm;top:9mm;z-index:2;border:3px solid;border-radius:8px;padding:2mm 6mm;font:800 17pt Montserrat,sans-serif;letter-spacing:.14em;transform:rotate(-8deg);background:rgba(255,255,255,.85)}
+.stamp.paid{color:var(--good);border-color:var(--good)} .stamp.cx{color:#9a9a9a;border-color:#9a9a9a}
+@page{size:A4;margin:10mm 0 6mm} @page:first{margin-top:0}
+@media print{html{background:#fff}.bar{display:none}.sheet{margin:0;box-shadow:none;width:auto}}
+@media screen and (max-width:820px){.sheet{zoom:.46}}
 </style></head><body>
-<div class="bar"><div>${Q ? 'Quote' : 'Invoice'} ${no} · ${e(d.client_name || '')}<br><small>Press the button, then choose “Save as PDF”.</small></div><button onclick="window.print()">Download PDF</button></div>
-<div class="page">
-  ${paid ? '<div class="stamp paid">PAID</div>' : cancelled ? '<div class="stamp cx">CANCELLED</div>' : ''}
-  <div class="top">
-    <div><div class="logo"><img src="${LOGO}" alt="The House of Services" onerror="this.replaceWith(Object.assign(document.createElement('b'),{textContent:'THE HOUSE OF SERVICES'}))"></div>
-      <div class="from">${e(B.business_name)}<br>${addr.map(e).join('<br>')}<br>${e(B.email)} | ${e(B.phone)}<br>Reg No: ${e(B.reg_no)}</div></div>
-    <div class="no">${Q ? 'QUOTE' : 'INVOICE'}: ${no}<br>DATE: ${ddmmyyyy(d.issue_date)}${d.due_date ? `<br><span style="font-weight:400;font-size:10pt">${Q ? 'VALID UNTIL' : 'DUE'}: ${ddmmyyyy(d.due_date)}</span>` : ''}</div>
+<div class="bar"><div>${KIND} ${no} · ${e(d.client_name || '')}<br><small>Press the button, then choose “Save as PDF”.</small></div><button onclick="window.print()">Download PDF</button></div>
+<div class="sheet">
+  <div class="band">
+    <div><img src="${LOGO}" alt="The House of Services" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'fb',textContent:'THE HOUSE OF SERVICES'}))"></div>
+    <div class="ttl"><h1>${KIND.toUpperCase()}<span>.</span></h1><div class="no">No. ${no}</div></div>
   </div>
-  <h3>${Q ? 'QUOTATION FOR:' : 'INVOICE FOR:'}</h3>
-  <div class="to">${e(d.client_name || '')}${d.bill_to ? '\n' + e(d.bill_to) : ''}</div>
-  <table class="items"><thead><tr><th>DETAILS</th><th class="r">AMOUNT</th></tr></thead>
-    <tbody>${rows(once)}${mon.length ? `<tr class="gap"><td colspan="2"></td></tr><tr class="hd"><td colspan="2">Per Month Costs</td></tr>${rows(mon)}` : ''}</tbody></table>
-  <div class="tot"><div><span>SUB TOTAL</span><b>${R$(d.subtotal)}</b></div>${num(d.deposit) ? `<div><span>DEPOSIT</span><b>${R$(d.deposit)}</b></div>` : ''}<div><span>TOTAL DUE</span><b>${R$(d.total)}</b></div>
-    ${d.kind === 'invoice' && num(d.paid) && !paid ? `<div><span>PAID</span><b>${R$(d.paid)}</b></div><div><span>BALANCE</span><b>${R$(num(d.total) - num(d.paid))}</b></div>` : ''}</div>
-  <div class="notes">${d.notes ? `<u>Notes</u>: ${e(d.notes).replace(/\n/g, '<br>')}<br>` : ''}If you have any questions concerning this ${Q ? 'quote' : 'invoice'}, use the following contact information:<br>${e(B.email)} | ${e(B.phone)}</div>
-  <div class="pay"><h4>PAYMENT DETAILS</h4><b>Banking Details:</b><br>${bank.map(e).join('<br>')}<br><br><b>Please Email Proof Of Payment to ${e(B.email)}</b>${!Q ? `<br>Reference: ${no}` : ''}
-    <div style="margin-top:9mm;font-size:8.5pt">Scan The QR-Code to Visit Our Website</div></div>
-  <img class="qr" src="${qr}" alt="" onerror="this.remove()">
-  <div class="thanks">THANK YOU FOR YOUR BUSINESS!</div>
-  <div class="foot"><span>This is an autogenerated ${Q ? 'quote' : 'invoice'}.</span><span>Page 1</span></div>
+  ${paid ? '<div class="stamp paid">PAID</div>' : cancelled ? '<div class="stamp cx">CANCELLED</div>' : ''}
+  <div class="body">
+    <p class="hello">Hi <b>${e(who)}</b>, ${Q ? 'thanks for considering us! Here’s your quote for the work we discussed.' : 'thank you for choosing us! Here’s your invoice.'}</p>
+    <div class="cards">
+      <div class="card"><div class="lbl">${Q ? 'Quote for' : 'Billed to'}</div><div class="nm">${e(d.client_name || '')}</div>${d.bill_to ? e(d.bill_to).replace(/\n/g, '<br>') + '<br>' : ''}${c.email ? e(c.email) + '<br>' : ''}${c.phone ? e(c.phone) : ''}</div>
+      <div class="card"><div class="lbl">From</div><div class="nm">${e(B.business_name)}</div>${addr.map(e).join(', ')}<br>Reg No: ${e(B.reg_no)}</div>
+      <div class="card meta"><div class="lbl" style="display:block">${KIND} details</div>
+        <div><span>Number</span><b>${no}</b></div><div><span>Date</span><b>${longDate(d.issue_date)}</b></div>
+        ${d.due_date ? `<div><span>${Q ? 'Valid until' : 'Due'}</span><b>${longDate(d.due_date)}</b></div>` : ''}</div>
+    </div>
+    <table class="items"><thead><tr><th>Description</th><th class="c">Qty</th><th class="r">Unit price</th><th class="r">Total</th></tr></thead><tbody>${rows(once)}</tbody></table>
+    ${mon.length ? `<div class="monthly"><h3>Monthly costs <small>billed every month, not included in the total below</small></h3>
+      <table class="items"><thead><tr><th>Description</th><th class="c">Qty</th><th class="r">Unit price</th><th class="r">Per month</th></tr></thead><tbody>${rows(mon)}</tbody></table></div>` : ''}
+    <div class="bottom">
+      <div>${d.notes ? `<div class="note"><b>Notes</b><br>${e(d.notes).replace(/\n/g, '<br>')}</div>` : ''}</div>
+      <div class="tot">
+        <div><span>Subtotal</span><b>${R$(d.subtotal)}</b></div>
+        ${num(d.deposit) ? `<div><span>${Q ? 'Deposit' : 'Less deposit'}${depPct ? ` (${depPct % 1 ? depPct : depPct.toFixed(0)}%)` : ''}</span><b>${Q ? '' : '− '}${R$(d.deposit)}</b></div>` : ''}
+        ${part ? `<div><span>Paid so far</span><b>− ${R$(d.paid)}</b></div>` : ''}
+        <div class="due"><span>${Q && num(d.deposit) ? 'Deposit due' : 'Total due'}</span><b>${R$(part ? num(d.total) - num(d.paid) : Q && num(d.deposit) ? d.deposit : d.total)}</b></div>
+        ${Q && num(d.deposit) ? `<div><span>Balance on completion</span><b>${R$(d.total)}</b></div>` : ''}
+        ${monTotal ? `<div class="pm"><span>Then monthly</span><b>${R$(monTotal)}</b></div>` : ''}
+      </div>
+    </div>
+    <div class="payrow">
+      <div><div class="sub-h">How to pay</div><div class="bank">${bank.map(([k, v]) => `<span>${e(k)}</span><b>${e(v)}</b>`).join('')}<span>Reference</span><b>${no}</b></div>
+        <div style="margin-top:2.5mm;font-size:9pt">Please email proof of payment to <b>${e(B.email)}</b></div></div>
+      <div class="qr"><img src="${qr}" alt="QR code to our links">Scan for our website &amp; socials</div>
+    </div>
+    <p class="thanks">Thank you for your business<span>!</span></p>
+    <p class="contact">Questions about this ${Q ? 'quote' : 'invoice'}? We're happy to help: ${e(B.email)} · ${e(B.phone)} · ${e(site)}</p>
+  </div>
+  <div class="foot-line"></div>
 </div></body></html>`;
 }
 
