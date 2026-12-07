@@ -1573,6 +1573,21 @@ async function openDoc(d, win) {
   win.document.open(); win.document.write(docHTML(d, brand(s), c)); win.document.close();
 }
 
+// Banking details always start from the ones on your invoice template, so none can go missing.
+// A line in Settings > Banking details like "Account Number: 123" replaces just that one; other labelled lines are added.
+const BANK_TEMPLATE = [['Bank Name', 'FNB'], ['Account Name', 'The House Of Services (Pty) Ltd'], ['Branch Code', '250655'], ['Account Number', '63126749564']];
+function bankLines(text) {
+  const out = BANK_TEMPLATE.map(r => [...r]);
+  const key = (l) => { const k = l.toLowerCase().replace(/[^a-z]/g, '');
+    return /^(bank|bankname)$/.test(k) ? 'Bank Name' : /^(accountname|accountholder|name)$/.test(k) ? 'Account Name' : /^(branch|branchcode|code)$/.test(k) ? 'Branch Code' : /^(account|accountno|accountnumber|accno|acc|accnumber)$/.test(k) ? 'Account Number' : null; };
+  String(text || '').split('\n').map(x => x.trim()).filter(Boolean).forEach(l => {
+    const i = l.indexOf(':'); if (i <= 0) return;
+    const label = l.slice(0, i).trim(), val = l.slice(i + 1).trim(); if (!val) return;
+    const k = key(label), row = k && out.find(r => r[0] === k);
+    if (row) row[1] = val; else out.push([label, val]);
+  });
+  return out;
+}
 const THOS_QR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAEsCAAAAABcFtGpAAAEPklEQVR42u3d0XLjKgwAUHQn///L2rc7uzP12BBBsX30tt00aU4FsQrIkU1cjf8QwIIFCxYsWAhgwYJ1o/j8+88oe+LDMirGHjDy1eq3IbM6InLSr+QodeL6A/Lsu06/Wvw2Pm3aq5jgYQlYsGDBggVrZfx/jZcJ60WF9IVC+KR8GquCfixcemqc0jdx9DZklmEICxYsWAIWLFiwHlHu9JQw2fEMHYszg6s7g28jZVZHORiwzFmwYMGCJWA9ECuu//eP10Mps+5Y7qxNrTxNt1ibTzILFixYsGAJWLDejLXddjeZtXO507Uik4XPJbMMQ1iwYAlYsGDd+qI0Y84xhslLQkWtFWTWxHIn5/wGxzazTc0dmWWChwULFiwBC9b9/wa/W1OpGLsSDZk1MbO27TzWVwSFOcsEDwsWLAEL1gZY6bYyv7TlaBg+4+tX1oh6u8zaYhzmBs9ggocFCxYsWAIWrOdh5VgLpuuHe7Qq2LzcKb2RTbbW0X9gbGUm6xZ0dGabl1nvvknRhdVrmWWChwULFiwB69ZLYQWvHNth5dCtQ3uaVp9WXEdPm5N2dhqGsGDBggVLwIIFa6typ6dOyNLNegf9uTsuxYuPNB08Omu7no0VNqUHdvK8aXWMlXWG4Q1bnLfZDVj+GqdhgvdpCAsWLAEL1hbXWXmHJnRtyfLPp69YicLGa6fflmu3bRqGNrP91uCUWT4NYcGCpVWBkFnvxopp14vnqztZW/FlYaHYU0UN/2iG4axhGEFJZsGCBQsWLAGrDCti7Z+b71HCR9YWKzn21a4qKscWo063HCl32qtXd9IE79MQFiwBCxas5x0ayBvfeKh+M1sbO3mTX/d2i7V7BvPgEIazO+YsWLBgwRKwYMHSme1lWD372rJ9u4Mt156hSjew3WAYxi0GV0w7xiOzfBrCggULloC1Fmv4MFlu1sLg9M1Fnm39Gu5lkLs2ecjRmsswNGfBggULloClVYHMapv+WVmOyaw2qa/D2jWEs12CPeeYKrqQ//zoz2P6qrX5N8UyDGHBggULloB1a6z8/dZtRw+QWRVdu0tTJNem1ulWxcFbFz2wEXW0WdvzDENYsGDBgiVgvfv+hsN3S5VZSzIrKy+fx7o9DDe/y0n1lMyCBQsWLFgCFqynlTvRKjuzRceWo+EFAZk1q69DRfXQcbAoRkuqwZ9nRdfu99yYxzCEBQsWLFgC1kOwZp1SG74wlFn3Wzc8KDry67L85zsTxdh9XT+PToV0dscEDwsWLAELFqxNSyOZdZtyJ+csvFxov3298tG1u2BMwzJnwYIFC5aAtfaidFqh8f1fgouP8cis4szKScl3Xs7kl8sxvY+WWSZ4WLBgwRKwYGlV0LZpFCWz5mVWLNir9u0LZ8F5njBnmeBhwYIlYMGC5Y5ObebGl+J3JLO2u++OOQuWgAULFixYsAQsWMvjD94n2JF6tcaNAAAAAElFTkSuQmCC';
 function docHTML(d, B, c) {
   const e = esc, Q = d.kind === 'quote', no = docNo(d), KIND = Q ? 'Quote' : 'Invoice';
@@ -1582,7 +1597,7 @@ function docHTML(d, B, c) {
   const qtyTxt = (q) => num(q) % 1 ? num(q).toFixed(2).replace(/0$/, '') : String(num(q));
   const its = docItems(d), once = its.filter(i => i.heading || !i.monthly), mon = its.filter(i => !i.heading && i.monthly);
   const addr = (/\n/.test(B.address || '') ? String(B.address).split('\n') : String(B.address || '').split(',')).map(x => x.trim()).filter(Boolean);
-  const bank = String(B.bank_details || '').split('\n').map(x => x.trim()).filter(Boolean).map(l => { const i = l.indexOf(':'); return i > 0 ? [l.slice(0, i).trim(), l.slice(i + 1).trim()] : ['', l]; });
+  const bank = bankLines(B.bank_details);
   const site = String(B.website || 'www.thehouseofservices.co.za').replace(/^https?:\/\//, '');
   const qr = THOS_QR;   // your own QR code (links to Linktr.ee/houseofservices)
   const who = String(c.contact_person || '').trim().split(/\s+/)[0] || d.client_name || 'there';
@@ -2252,7 +2267,7 @@ async function settingsView() {
     { k: 'reg_no', l: 'Company registration number', hint: 'Shown on contracts' },
     { k: 'signatory', l: 'Who signs contracts for you', hint: 'Name on the signature page' },
     { k: 'signatory_position', l: 'Their position' },
-    { k: 'bank_details', l: 'Banking details', t: 'textarea', hint: 'For statements and payment reminders' },
+    { k: 'bank_details', l: 'Banking details', t: 'textarea', hint: 'Invoices always show FNB, The House Of Services (Pty) Ltd, branch 250655, account 63126749564. To change one, type it here with its label, e.g. "Account Number: 123".' },
   ];
   $('#main').innerHTML = `<div class="page-head"><div><h1>Settings</h1><p class="sub">Your business details.</p></div></div>
     <form class="card fgrid" style="padding:22px;max-width:760px" id="setForm">${(await Promise.all(fields.map(f => fieldHTML(f, s[f.k])))).join('')}
