@@ -418,23 +418,32 @@ app.delete('/api/admin/time/:id', wrap(async (req, res) => {
 // Quotes don't touch money until they're turned into an invoice.
 const DOC_START = { invoice: 1130, quote: 2300 };
 const docLabel = (d) => `${d.kind === 'quote' ? 'Quote' : 'Invoice'} ${String(d.doc_no).padStart(6, '0')}`;
-function docTotals(items, deposit) {
+const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+// deposit can be an amount, or a percentage of the subtotal (depositPct)
+function docTotals(items, deposit, depositPct) {
   const list = Array.isArray(items) ? items : [];
-  const subtotal = list.filter((i) => !i.monthly).reduce((a, i) => a + (Number(i.amount) || 0), 0);
-  const dep = Math.max(0, Number(deposit) || 0);
-  return { subtotal: Math.round(subtotal * 100) / 100, total: Math.round((subtotal - dep) * 100) / 100 };
+  const subtotal = r2(list.filter((i) => !i.monthly && !i.heading).reduce((a, i) => a + (Number(i.amount) || 0), 0));
+  const pct = depositPct === null || depositPct === undefined || depositPct === '' ? null : Math.min(100, Math.max(0, Number(depositPct) || 0));
+  const dep = Math.min(subtotal, Math.max(0, pct !== null ? r2(subtotal * pct / 100) : r2(deposit)));
+  return { subtotal, deposit: dep, deposit_pct: pct, total: r2(subtotal - dep) };
 }
 function docBody(b) {
   const kind = b.kind === 'quote' ? 'quote' : b.kind === 'invoice' ? 'invoice' : null;
   if (!kind) throw badReq('Choose whether this is a quote or an invoice.');
   if (!b.client_id) throw badReq('Choose the client.');
-  const items = (Array.isArray(b.items) ? b.items : []).map((i) => ({ desc: String(i.desc || '').trim(), amount: Math.round((Number(i.amount) || 0) * 100) / 100, monthly: !!i.monthly, heading: !!i.heading }))
-    .filter((i) => i.desc);
+  // each line: qty x unit price = amount (older lines only had an amount)
+  const items = (Array.isArray(b.items) ? b.items : []).map((i) => {
+    if (i.heading) return { desc: String(i.desc || '').trim(), heading: true };
+    const hasQP = i.qty !== undefined || i.price !== undefined;
+    const qty = hasQP ? (i.qty === '' || i.qty === null || i.qty === undefined ? 1 : Number(i.qty) || 0) : 1;
+    const price = hasQP ? r2(i.price) : r2(i.amount);
+    return { desc: String(i.desc || '').trim(), qty, price, amount: r2(qty * price), monthly: !!i.monthly };
+  }).filter((i) => i.desc);
   if (!items.filter((i) => !i.heading).length) throw badReq('Add at least one line.');
-  const t = docTotals(items.filter((i) => !i.heading), b.deposit);
+  const t = docTotals(items, b.deposit, b.deposit_pct);
   if (kind === 'invoice' && t.total <= 0) throw badReq('The total due must be more than R0.');
   return { kind, client_id: b.client_id, issue_date: b.issue_date || todaySA(), due_date: toNull(b.due_date), items: JSON.stringify(items),
-    deposit: Math.max(0, Number(b.deposit) || 0), notes: toNull(b.notes), bill_to: toNull(b.bill_to), subtotal: t.subtotal, total: t.total };
+    deposit: t.deposit, deposit_pct: t.deposit_pct, notes: toNull(b.notes), bill_to: toNull(b.bill_to), subtotal: t.subtotal, total: t.total };
 }
 const DOC_SELECT = `
   select d.*, c.name as client_name, c.email as client_email, c.phone as client_phone, c.address as client_address, c.contact_person,
@@ -473,9 +482,9 @@ app.post('/api/admin/documents', wrap(async (req, res) => {
   const v = docBody(req.body || {});
   const d = await inTx(async (db) => {
     const no = await nextDocNo(db, v.kind);
-    const row = (await db.query(`insert into documents (kind, doc_no, client_id, issue_date, due_date, items, deposit, notes, bill_to, subtotal, total, status)
-      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) returning *`,
-      [v.kind, no, v.client_id, v.issue_date, v.due_date, v.items, v.deposit, v.notes, v.bill_to, v.subtotal, v.total, v.kind === 'quote' ? 'open' : 'unpaid'])).rows[0];
+    const row = (await db.query(`insert into documents (kind, doc_no, client_id, issue_date, due_date, items, deposit, deposit_pct, notes, bill_to, subtotal, total, status)
+      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) returning *`,
+      [v.kind, no, v.client_id, v.issue_date, v.due_date, v.items, v.deposit, v.deposit_pct, v.notes, v.bill_to, v.subtotal, v.total, v.kind === 'quote' ? 'open' : 'unpaid'])).rows[0];
     await syncDocCharge(db, row);
     return getDoc(db, row.id);
   });
@@ -487,8 +496,8 @@ app.put('/api/admin/documents/:id', wrap(async (req, res) => {
     if (!old) { const e = new Error('gone'); e.status = 404; throw e; }
     if (old.status === 'cancelled') throw badReq('This one is cancelled. Restore it first to make changes.');
     const v = docBody({ ...req.body, kind: old.kind });
-    const row = (await db.query(`update documents set client_id=$1, issue_date=$2, due_date=$3, items=$4, deposit=$5, notes=$6, bill_to=$7, subtotal=$8, total=$9
-      where id=$10 returning *`, [v.client_id, v.issue_date, v.due_date, v.items, v.deposit, v.notes, v.bill_to, v.subtotal, v.total, old.id])).rows[0];
+    const row = (await db.query(`update documents set client_id=$1, issue_date=$2, due_date=$3, items=$4, deposit=$5, deposit_pct=$6, notes=$7, bill_to=$8, subtotal=$9, total=$10
+      where id=$11 returning *`, [v.client_id, v.issue_date, v.due_date, v.items, v.deposit, v.deposit_pct, v.notes, v.bill_to, v.subtotal, v.total, old.id])).rows[0];
     await db.query(`update transactions set client_id=$1 where doc_id=$2 and type='payment'`, [v.client_id, old.id]);
     await syncDocCharge(db, row);
     return getDoc(db, row.id);
@@ -544,9 +553,9 @@ app.post('/api/admin/documents/:id/convert', wrap(async (req, res) => {
     if (!(Number(qd.total) > 0)) throw badReq('The quote total must be more than R0 to invoice it.');
     const no = await nextDocNo(db, 'invoice');
     const due = new Date(Date.now() + (2 + 7 * 24) * 3600e3).toISOString().slice(0, 10);
-    const inv = (await db.query(`insert into documents (kind, doc_no, client_id, issue_date, due_date, items, deposit, notes, bill_to, subtotal, total, status, from_quote)
-      values ('invoice',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'unpaid',$11) returning *`,
-      [no, qd.client_id, todaySA(), due, qd.items, qd.deposit, qd.notes, qd.bill_to, qd.subtotal, qd.total, qd.id])).rows[0];
+    const inv = (await db.query(`insert into documents (kind, doc_no, client_id, issue_date, due_date, items, deposit, deposit_pct, notes, bill_to, subtotal, total, status, from_quote)
+      values ('invoice',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'unpaid',$12) returning *`,
+      [no, qd.client_id, todaySA(), due, qd.items, qd.deposit, qd.deposit_pct, qd.notes, qd.bill_to, qd.subtotal, qd.total, qd.id])).rows[0];
     await db.query(`update documents set status='accepted', converted_to=$1 where id=$2`, [inv.id, qd.id]);
     await syncDocCharge(db, inv);
     return getDoc(db, inv.id);
@@ -557,8 +566,7 @@ app.delete('/api/admin/documents/:id', wrap(async (req, res) => {
   await inTx(async (db) => {
     const cur = (await db.query('select * from documents where id=$1', [req.params.id])).rows[0];
     if (!cur) return;
-    await db.query(`delete from transactions where doc_id=$1 and type='charge'`, [cur.id]);
-    await db.query(`update transactions set doc_id=null where doc_id=$1`, [cur.id]);   // payments stay in Transactions
+    await db.query(`delete from transactions where doc_id=$1`, [cur.id]);   // its amount owed and the payments recorded against it
     await db.query(`update documents set converted_to=null where converted_to=$1`, [cur.id]);
     await db.query('delete from documents where id=$1', [cur.id]);
   });
@@ -1151,6 +1159,7 @@ create table if not exists documents (
   unique (kind, doc_no)
 );
 alter table documents enable row level security;
+alter table documents add column if not exists deposit_pct numeric(5,2);
 alter table transactions add column if not exists doc_id bigint references documents(id) on delete set null;
 create index if not exists idx_tx_doc on transactions(doc_id);
 -- leave requests from team logins
