@@ -258,6 +258,32 @@ body.limited .side .nav:not(.allow), body.limited .side-group, body.limited .sid
 .svc{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer;font-size:14px}
 .svc:has(input:checked){border-color:var(--night);background:#fffbea}
 .svc input{margin-top:3px} .svc b{display:block} .svc small{color:var(--muted);font-size:12px;line-height:1.4}
+.lv-half{display:flex !important;align-items:center;gap:8px;font-weight:500;cursor:pointer}
+.lv-half input{width:18px !important;height:18px;flex:0 0 18px;margin:0}
+.lv-req{display:flex;justify-content:space-between;gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.lv-req:first-of-type{border-top:0} .lv-act{display:flex;gap:8px;flex-shrink:0}
+.seg{display:inline-flex;border:1px solid var(--line-2);border-radius:12px;overflow:hidden;width:100%}
+.seg button{flex:1;border:0;background:#fff;padding:12px 10px;font:inherit;font-weight:700;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px}
+.seg button small{font-weight:500;color:var(--muted);font-size:12px}
+.seg button + button{border-left:1px solid var(--line-2)}
+.seg button.on{background:var(--night);color:#fff} .seg button.on small{color:#c8d1e0}
+.doc-status{display:flex !important;flex-direction:row !important;flex-wrap:wrap;gap:10px;align-items:center;background:var(--bg);border-radius:10px;padding:10px 12px}
+.doc-acts{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+.doc-lines{border:1px solid var(--line);border-radius:12px;padding:6px 10px 10px}
+.dl-h,.dl-row{display:grid;grid-template-columns:1fr 120px 70px 28px;gap:8px;align-items:center}
+.dl-h{font-size:12px;color:var(--muted);font-weight:600;padding:6px 2px;border-bottom:1px solid var(--line)}
+.dl-h span:nth-child(2){text-align:right} .dl-h span:nth-child(3){text-align:center}
+.dl-row{padding:6px 0;border-bottom:1px solid var(--line)}
+.dl-row input.dl-d{width:100%;padding:8px 9px;border:1px solid var(--line-2);border-radius:8px;font:inherit}
+.dl-row.head input.dl-d{font-weight:700;background:var(--bg)}
+.dl-row .amt,.dl-tot .amt{width:100%;text-align:right;padding:8px;border:1px solid var(--line-2);border-radius:8px;font:inherit}
+.dl-m{display:flex;justify-content:center;margin:0} .dl-m input{width:18px !important;height:18px}
+.dl-add{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px} .dl-add select{padding:6px 10px;border:1px solid var(--line-2);border-radius:8px;font:inherit;font-size:13px;max-width:100%}
+.dl-tot{margin:12px 0 0 auto;max-width:320px;display:grid;gap:6px}
+.dl-tot > div{display:grid;grid-template-columns:1fr 130px;align-items:center;gap:8px} .dl-tot > div span{text-align:right;color:var(--muted);font-weight:600}
+.dl-tot b{text-align:right} .dl-tot .due b{font-size:18px} .dl-tot .muted{display:block;text-align:right;font-size:13px}
+.linkbtn{border:0;background:none;color:var(--info,#2563eb);font:inherit;font-size:12px;cursor:pointer;text-decoration:underline;padding:0 0 0 4px}
+@media (max-width:700px){.dl-h,.dl-row{grid-template-columns:1fr 90px 44px 24px;gap:6px}.lv-req{flex-direction:column;align-items:flex-start}}
 .task-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .task-chips .chip{border:1px solid var(--line-2);background:#fff;border-radius:999px;padding:5px 11px;font:inherit;font-size:13px;cursor:pointer}
 .task-chips .chip:hover{border-color:var(--night)}
@@ -328,7 +354,9 @@ body.limited .side .nav:not(.allow), body.limited .side-group, body.limited .sid
     <a class="nav" href="#contracts" data-v="contracts">Contracts</a>
     <a class="nav" href="#leads" data-v="leads">Leads <span class="badge" id="leadBadge" hidden></span></a>
     <a class="nav" href="#time" data-v="time">Time</a>
+    <a class="nav" href="#leave" data-v="leave">Leave <span class="badge" id="leaveBadge" hidden></span></a>
     <div class="side-group">Money</div>
+    <a class="nav" href="#invoices" data-v="invoices">Invoices &amp; quotes</a>
     <a class="nav" href="#transactions" data-v="transactions">Transactions</a>
     <a class="nav" href="#retainers" data-v="retainers">Retainers</a>
     <a class="nav" href="#debtors" data-v="debtors">Debtors</a>
@@ -366,7 +394,7 @@ const todayISO = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.g
 const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0,10); };
 const waNum = (p) => { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('0')) d = '27' + d.slice(1); return d; };
 const PILL = {
-  active:'good', paid:'good', won:'good', completed:'mute', ended:'mute', cancelled:'mute', void:'mute', lost:'mute', draft:'mute',
+  active:'good', paid:'good', won:'good', approved:'good', accepted:'good', open:'info', pending:'warn', declined:'bad', completed:'mute', ended:'mute', cancelled:'mute', void:'mute', lost:'mute', draft:'mute',
   paused:'warn', partial:'warn', follow_up:'warn', quoted:'info', contacted:'info', unpaid:'info', sent:'info', new:'warn', overdue:'bad', retainer:'info', project:'mute',
 };
 const pill = (s) => s ? `<span class="pill ${PILL[s] || 'mute'}">${esc(s[0].toUpperCase() + s.slice(1).replace(/_/g, ' '))}</span>` : '';
@@ -376,7 +404,7 @@ let ME = null;               // { role: 'admin' | 'sales', name }
 const isOwner = () => !!ME && ME.role === 'admin';
 const homeView = () => !ME ? '' : ME.role === 'admin' ? 'dashboard' : ME.role === 'staff' ? 'time' : 'leads';
 // pages each login can open: salespeople get Leads and Time, employees get Time
-const allowedViews = () => !ME ? [] : ME.role === 'staff' ? ['time'] : ME.role === 'sales' ? ['leads', 'time'] : null;
+const allowedViews = () => !ME ? [] : ME.role === 'staff' ? ['time', 'leave'] : ME.role === 'sales' ? ['leads', 'time', 'leave'] : null;
 const cache = {};
 
 async function api(path, opts = {}) {
@@ -941,7 +969,9 @@ const svcTotals = (list) => list.reduce((t, x) => ({ once: t.once + num(x.once),
 const DURATIONS = [['1', '1 month'], ['3', '3 months'], ['6', '6 months'], ['12', '1 year'], ['18', '18 months'], ['24', '2 years'], ['36', '3 years'], ['', 'Choose dates myself']];
 const contractNo = (k) => k.id ? `THOS-${String(k.start_date || k.created_at || todayISO()).slice(0, 4)}-${String(k.id).padStart(4, '0')}` : 'New contract';
 const addMonths = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
-const BRAND_DEFAULTS = { business_name: 'The House Of Services', reg_no: '2024/697462/07', address: '10A 5th Street, Melville, Johannesburg', email: 'info@thehouseofservices.co.za', signatory: 'Qadeer Ahmed', signatory_position: 'Service Provider' };
+const BRAND_DEFAULTS = { business_name: 'The House Of Services', reg_no: '2024/697462/07', address: '27 Boxes, 75 4th Ave\nMelville\nJohannesburg\n2092', email: 'info@thehouseofservices.co.za', phone: '+27 840677061',
+  signatory: 'Qadeer Ahmed', signatory_position: 'Service Provider', website: 'www.thehouseofservices.co.za',
+  bank_details: 'Bank Name: FNB\nAccount Name: The House Of Services (Pty) Ltd\nBranch Code: 250655\nAccount Number: 63126749564' };
 const brand = (s) => Object.fromEntries(Object.entries(BRAND_DEFAULTS).map(([k, v]) => [k, (s && String(s[k] || '').trim()) || v]));
 
 async function contractForm(k) {
@@ -1160,7 +1190,7 @@ ol.ob{margin:0;padding-left:5mm} ol.ob li{margin-bottom:2.2mm} ol.ob li b{color:
   <div class="parties">
     <div class="party"><div class="lbl">Customer</div><div class="nm">${C}</div><div class="sub">${k.id_number ? 'ID / Reg No: ' + e(k.id_number) : ''}${k.address ? '<br>' + e(k.address) : ''}</div></div>
     <div class="and">&amp;</div>
-    <div class="party"><div class="lbl">Service provider</div><div class="nm">${e(B.business_name)}</div><div class="sub">Reg No: ${e(B.reg_no)}<br>${e(B.address)}</div></div>
+    <div class="party"><div class="lbl">Service provider</div><div class="nm">${e(B.business_name)}</div><div class="sub">Reg No: ${e(B.reg_no)}<br>${e(String(B.address).replace(/\s*\n\s*/g, ', '))}</div></div>
   </div>
   <div class="facts">
     <div class="fact"><div class="lbl">Commencement</div><div class="v">${longDate(k.start_date)}</div></div>
@@ -1177,7 +1207,7 @@ ol.ob{margin:0;padding-left:5mm} ol.ob li{margin-bottom:2.2mm} ol.ob li b{color:
   <h2>The parties</h2>
   <p>This Service Trade Agreement is made pursuant to the terms of the agreement between:</p>
   <div class="box"><div class="kv">
-    <b>Service Provider</b><span>${e(B.business_name)} (Reg No: ${e(B.reg_no)}), in accordance with the laws of South Africa, located at ${e(B.address)}</span>
+    <b>Service Provider</b><span>${e(B.business_name)} (Reg No: ${e(B.reg_no)}), in accordance with the laws of South Africa, located at ${e(String(B.address).replace(/\s*\n\s*/g, ', '))}</span>
     <b>Customer</b><span>${C}${k.id_number ? ` (ID / Reg No: ${e(k.id_number)})` : ''}, in accordance with the laws of South Africa, whose principal place of business is ${line(k.address)}</span>
     <b>Represented by</b><span>${line(k.rep_name)}${k.rep_position ? ', ' + e(k.rep_position) : ''}</span>
   </div></div>
@@ -1201,7 +1231,7 @@ ol.ob{margin:0;padding-left:5mm} ol.ob li{margin-bottom:2.2mm} ol.ob li b{color:
   ${clause('1', 'Duration and termination', `<p>This Agreement shall commence on the Commencement Date and shall continue for <b>${e(k.duration || '')}</b>, subject to the applicable points above.</p><p>Notwithstanding the foregoing, either Party may terminate this agreement by 60 (sixty) days’ written notice of termination, given by the Party wishing to terminate this agreement to the other.</p>`)}
   ${clause('2', 'General trading terms and conditions', `<p>It is agreed that the trading terms shall be as set out in the respective cost estimates provided by the Service Provider and accepted by ${C}. All amounts are payable upon receipt of invoice, unless otherwise agreed in writing.</p>`)}
   ${clause('3', 'Domicilium', `<p>The Parties choose their domicile citandi et executandi (“domicilium”) for the purposes of the giving of any notice, the serving of any process, the payment of any monies and for any other purpose arising from this Agreement, as follows:</p>
-    <div class="box"><div class="kv"><b>${C}</b><span>${line(k.address)}<br>Email: ${line(k.email)}</span><b>${e(B.business_name)}</b><span>${e(B.address)}<br>Email: ${e(B.email)}</span></div></div>
+    <div class="box"><div class="kv"><b>${C}</b><span>${line(k.address)}<br>Email: ${line(k.email)}</span><b>${e(B.business_name)}</b><span>${e(String(B.address).replace(/\s*\n\s*/g, ', '))}<br>Email: ${e(B.email)}</span></div></div>
     <p>Each of the Parties shall be entitled from time to time, on at least 5 (five) days’ written notice to the other Parties, to vary its domicilium to any other physical address in the Republic of South Africa, and/or to vary its chosen facsimile number to any other facsimile number in the Republic of South Africa, and/or to vary the name and/or designation of the person for whose attention such notice, process or the like must be marked.</p>
     <p>All notices to be given in terms of this Agreement will be given in writing, in the English language. Any written notice given by any Party to another Party (the “Addressee”) which: is delivered by hand during the normal business hours of the Addressee at the Addressee’s domicilium for the time being shall be presumed, unless and until the contrary is proved by the Addressee, to have been received by the Addressee at the time of delivery; is posted by prepaid registered post to the Addressee at the Addressee’s domicilium for the time being shall be presumed, unless and until the contrary is proved by the Addressee, to have been received by the Addressee on the 5th (fifth) day after the date of posting; and is sent by facsimile during the normal business hours of the Addressee, shall be presumed, unless and until the contrary is proved by the Addressee, to have been received by the Addressee on the date of successful transmission of such facsimile. Any facsimile sent outside of such normal business hours will be presumed to have been received on the following day.</p>`)}
 
@@ -1239,6 +1269,362 @@ ol.ob{margin:0;padding-left:5mm} ol.ob li{margin-bottom:2.2mm} ol.ob li b{color:
   <div class="endmark"><img src="${LOGO}" alt="" onerror="this.remove()"><span>${e(B.business_name)} · Reg No ${e(B.reg_no)} · ${e(B.email)}</span></div>
 </div></div>
 </body></html>`;
+}
+
+/* ================= leave ================= */
+const LEAVE_TYPES = [['annual', 'Annual leave'], ['sick', 'Sick leave'], ['family', 'Family responsibility'], ['unpaid', 'Unpaid leave'], ['other', 'Other']];
+const leaveLabel = (t) => (LEAVE_TYPES.find(x => x[0] === t) || [, t])[1];
+const workDays = (a, b) => { if (!a || !b || b < a) return 0; let n = 0, d = new Date(a + 'T12:00:00Z'); const e = new Date(b + 'T12:00:00Z'); while (d <= e) { const w = d.getUTCDay(); if (w && w !== 6) n++; d.setUTCDate(d.getUTCDate() + 1); } return n; };
+const leaveDates = (l) => l.start_date === l.end_date ? dt(l.start_date) + (l.half_day ? ' (half day)' : '') : `${dt(l.start_date)} – ${dt(l.end_date)}`;
+const dayWord = (n) => `${num(n) % 1 ? num(n) : num(n).toFixed(0)} day${num(n) === 1 ? '' : 's'}`;
+async function refreshLeaveBadge() {
+  if (!isOwner()) return;
+  try { const l = await A('/leave'); const n = l.filter(x => x.status === 'pending').length; const b = $('#leaveBadge'); b.hidden = !n; b.textContent = n; } catch {}
+}
+async function leaveView() { return isOwner() ? leaveOwnerView() : leaveStaffView(); }
+
+async function leaveStaffView() {
+  const main = $('#main');
+  main.innerHTML = `<div class="page-head"><div><h1>Leave</h1><p class="sub">Apply for leave here. You'll see when it's approved.</p></div></div>
+    <div class="card" style="padding:20px;margin-bottom:16px;max-width:760px"><h2 style="font-size:17px;margin:0 0 12px">Apply for leave</h2>
+      <form class="fgrid" id="lv" novalidate>
+        <div class="f full"><label for="lv_t">Type of leave</label><select id="lv_t">${LEAVE_TYPES.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>
+        <div class="f"><label for="lv_a">First day</label><input id="lv_a" type="date" value="${todayISO()}"></div>
+        <div class="f"><label for="lv_b">Last day</label><input id="lv_b" type="date" value="${todayISO()}"></div>
+        <div class="f full"><label class="lv-half"><input type="checkbox" id="lv_h"> Half day only</label></div>
+        <div class="f full"><label for="lv_r">Reason</label><textarea id="lv_r" rows="3" placeholder="For example: Family wedding in Durban"></textarea></div>
+        <div class="f full" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><button class="btn primary" type="submit">Submit request</button><span class="muted" data-days></span></div>
+        <p class="form-err full" hidden></p></form></div>
+    <div class="card table-wrap" data-mine><p class="empty">Loading…</p></div>`;
+  const f = $('#lv'), err = $('.form-err', f);
+  const days = () => { const a = $('#lv_a').value, b = $('#lv_b').value, h = $('#lv_h'); h.disabled = a !== b; if (a !== b) h.checked = false;
+    $('[data-days]', f).textContent = b < a ? 'The last day must be on or after the first day.' : h.checked ? 'Half a working day' : `${dayWord(workDays(a, b))} (weekdays only)`; };
+  f.addEventListener('input', days); f.addEventListener('change', days);
+  $('#lv_a').addEventListener('change', () => { if ($('#lv_b').value < $('#lv_a').value) $('#lv_b').value = $('#lv_a').value; days(); });
+  days();
+  f.onsubmit = async (e) => {
+    e.preventDefault(); err.hidden = true;
+    const body = { leave_type: $('#lv_t').value, start_date: $('#lv_a').value, end_date: $('#lv_b').value, half_day: $('#lv_h').checked, reason: $('#lv_r').value };
+    if (!body.reason.trim()) { err.hidden = false; err.textContent = 'Add a reason for your leave.'; return; }
+    try { await A('/leave', { method: 'POST', body }); toast('Leave request sent'); leaveStaffView(); } catch (x) { err.hidden = false; err.textContent = x.message; }
+  };
+  const mine = await A('/leave');
+  const card = $('[data-mine]', main);
+  card.innerHTML = mine.length ? `<table class="t bank"><thead><tr><th>Dates</th><th class="d-only">Type</th><th class="d-only">Reason</th><th>Status</th><th></th></tr></thead><tbody>${mine.map(l => `<tr class="static">
+      <td>${leaveDates(l)}<div class="muted" style="font-size:12px">${dayWord(l.days)}<span class="m-only">${esc(leaveLabel(l.leave_type))} · ${esc(l.reason || '')}</span></div>${l.owner_note ? `<div class="m-only muted" style="font-size:12px">Reply: ${esc(l.owner_note)}</div>` : ''}</td>
+      <td class="d-only">${esc(leaveLabel(l.leave_type))}</td>
+      <td class="d-only">${esc(l.reason || '')}${l.owner_note ? `<div class="muted" style="font-size:13px">Reply: ${esc(l.owner_note)}</div>` : ''}</td><td>${pill(l.status)}</td>
+      <td>${l.status === 'pending' ? `<button class="btn sm" type="button" data-cx="${l.id}">Cancel</button>` : ''}</td></tr>`).join('')}</tbody></table>`
+    : '<p class="empty">No leave requests yet.</p>';
+  card.querySelectorAll('[data-cx]').forEach(b => b.onclick = async () => {
+    if (!confirm('Cancel this leave request?')) return;
+    try { await A('/leave/' + b.dataset.cx, { method: 'PUT', body: { status: 'cancelled' } }); toast('Request cancelled'); leaveStaffView(); } catch (x) { toast(x.message, true); }
+  });
+}
+
+async function leaveOwnerView() {
+  const main = $('#main');
+  main.innerHTML = `<div class="page-head"><div><h1>Leave</h1><p class="sub">Leave requests from your team. Approve or decline them here.</p></div></div><p class="empty">Loading…</p>`;
+  const all = await A('/leave');
+  const t = todayISO(), yr = t.slice(0, 4);
+  const pending = all.filter(l => l.status === 'pending');
+  const away = all.filter(l => l.status === 'approved' && l.start_date.slice(0, 10) <= t && l.end_date.slice(0, 10) >= t);
+  const people = [...new Set(all.map(l => l.user_name))].sort();
+  const taken = (p, ty) => all.filter(l => l.user_name === p && l.status === 'approved' && l.start_date.slice(0, 4) === yr && (!ty || l.leave_type === ty)).reduce((a, l) => a + num(l.days), 0);
+  $('.empty', main).outerHTML = `
+    ${away.length ? `<div class="now-chips">${away.map(l => `<span style="background:var(--warn-bg,#fff4d6);color:#8a5a00">● ${esc(l.user_name)} on ${esc(leaveLabel(l.leave_type).toLowerCase())} until ${dt(l.end_date)}</span>`).join('')}</div>` : ''}
+    <div class="card" style="padding:16px 18px;margin-bottom:16px"><h2 style="font-size:17px;margin:0 0 10px">Waiting for you ${pending.length ? `<span class="pill warn">${pending.length}</span>` : ''}</h2>
+      ${pending.length ? pending.map(l => `<div class="lv-req"><div><strong>${esc(l.user_name)}</strong> · ${esc(leaveLabel(l.leave_type))}<div>${leaveDates(l)} · <b>${dayWord(l.days)}</b></div>
+          <div class="muted" style="font-size:14px">${esc(l.reason || '')}</div><div class="muted" style="font-size:12px">Asked ${dtt(l.created_at)}</div></div>
+          <div class="lv-act"><button class="btn sm go" type="button" data-ok="${l.id}">Approve</button><button class="btn sm" type="button" data-no="${l.id}">Decline</button></div></div>`).join('')
+        : '<p class="muted" style="margin:0">Nothing to approve.</p>'}</div>
+    ${people.length ? `<div class="card" style="padding:12px 16px;margin-bottom:16px;overflow-x:auto"><table class="days"><thead><tr><th>Approved in ${yr}</th>${LEAVE_TYPES.map(([, l]) => `<th>${l}</th>`).join('')}<th>Total</th></tr></thead>
+      <tbody>${people.map(p => `<tr><td>${esc(p)}</td>${LEAVE_TYPES.map(([v]) => `<td>${taken(p, v) ? dayWord(taken(p, v)) : '<span class="muted">–</span>'}</td>`).join('')}<td><b>${dayWord(taken(p))}</b></td></tr>`).join('')}</tbody></table></div>` : ''}
+    <div class="toolbar"><select data-u aria-label="Person"><option value="">Everyone</option>${people.map(p => `<option>${esc(p)}</option>`).join('')}</select>
+      <select data-s aria-label="Status"><option value="">All statuses</option>${['pending', 'approved', 'declined', 'cancelled'].map(x => `<option value="${x}">${cap(x)}</option>`).join('')}</select><span class="count"></span></div>
+    <div class="card table-wrap" data-list></div>`;
+  const decide = async (id, status) => {
+    let note = '';
+    if (status === 'declined') { note = prompt('Reason for declining (they will see this). Leave empty to skip.', ''); if (note === null) return; }
+    try { await A('/leave/' + id, { method: 'PUT', body: { status, owner_note: note } }); toast(status === 'approved' ? 'Leave approved' : 'Leave declined'); refreshLeaveBadge(); leaveOwnerView(); } catch (x) { toast(x.message, true); }
+  };
+  main.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => decide(b.dataset.ok, 'approved'));
+  main.querySelectorAll('[data-no]').forEach(b => b.onclick = () => decide(b.dataset.no, 'declined'));
+  const tb = $('.toolbar', main);
+  const draw = () => {
+    const u = $('[data-u]', tb).value, st = $('[data-s]', tb).value;
+    const list = all.filter(l => (!u || l.user_name === u) && (!st || l.status === st));
+    $('.count', tb).textContent = `${list.length} request${list.length === 1 ? '' : 's'}`;
+    const card = $('[data-list]', main);
+    card.innerHTML = list.length ? `<table class="t"><thead><tr><th>Person</th><th>Dates</th><th>Type</th><th>Reason</th><th>Status</th><th></th></tr></thead><tbody>${list.map(l => `<tr class="static">
+        <td><strong>${esc(l.user_name)}</strong></td><td style="white-space:nowrap">${leaveDates(l)}<div class="muted" style="font-size:12px">${dayWord(l.days)}</div></td><td>${esc(leaveLabel(l.leave_type))}</td>
+        <td>${esc(l.reason || '')}${l.owner_note ? `<div class="muted" style="font-size:13px">Your reply: ${esc(l.owner_note)}</div>` : ''}</td><td>${pill(l.status)}</td>
+        <td style="white-space:nowrap;text-align:right">${l.status === 'approved' ? `<button class="btn sm" type="button" data-undo="${l.id}">Cancel leave</button>` : l.status === 'declined' ? `<button class="btn sm" type="button" data-ok2="${l.id}">Approve</button>` : ''}</td></tr>`).join('')}</tbody></table>`
+      : '<p class="empty">No leave requests.</p>';
+    card.querySelectorAll('[data-undo]').forEach(b => b.onclick = async () => { if (!confirm('Cancel this approved leave?')) return; try { await A('/leave/' + b.dataset.undo, { method: 'PUT', body: { status: 'cancelled' } }); toast('Leave cancelled'); leaveOwnerView(); } catch (x) { toast(x.message, true); } });
+    card.querySelectorAll('[data-ok2]').forEach(b => b.onclick = () => decide(b.dataset.ok2, 'approved'));
+  };
+  tb.addEventListener('change', draw); draw();
+}
+
+/* ================= invoices & quotes ================= */
+const docNo = (d) => String(d.doc_no || '').padStart(6, '0');
+const docName = (d) => `${d.kind === 'quote' ? 'Quote' : 'Invoice'} ${docNo(d)}`;
+const docItems = (d) => { try { const j = JSON.parse(d.items || '[]'); return Array.isArray(j) ? j : []; } catch { return []; } };
+const docState = (d) => d.kind === 'invoice' && ['unpaid', 'partial'].includes(d.state) && d.due_date && String(d.due_date).slice(0, 10) < todayISO() ? 'overdue' : d.state;
+const docOwed = (d) => d.kind === 'invoice' && d.state !== 'cancelled' ? Math.max(0, num(d.total) - num(d.paid)) : 0;
+const DOC_NOTES = { quote: 'A deposit is required to commence the project.', invoice: 'Please use the invoice number as your payment reference.' };
+
+async function invoicesView() {
+  const main = $('#main');
+  const st = JSON.parse(sessionStorage.getItem('docs_f') || '{}');
+  main.innerHTML = `<div class="page-head"><div><h1>Invoices &amp; quotes</h1><p class="sub">Invoices go straight onto the client's balance in Debtors. Quotes don't, until you turn them into an invoice.</p></div>
+    <div class="actions"><button class="btn" data-newq>New quote</button><button class="btn primary" data-newi>New invoice</button></div></div>
+    <div class="stat-grid" data-kpi></div>
+    <div class="toolbar"><input type="search" placeholder="Search number, client or line" aria-label="Search">
+      <select data-k aria-label="Show"><option value="">Invoices and quotes</option><option value="invoice">Invoices</option><option value="quote">Quotes</option></select>
+      <select data-s aria-label="Status"><option value="">Any status</option>${['unpaid', 'overdue', 'partial', 'paid', 'open', 'accepted', 'cancelled'].map(x => `<option value="${x}">${cap(x)}</option>`).join('')}</select><span class="count"></span></div>
+    <div class="card table-wrap"><p class="empty">Loading…</p></div>`;
+  $('[data-newq]', main).onclick = () => docForm({ kind: 'quote' });
+  $('[data-newi]', main).onclick = () => docForm({ kind: 'invoice' });
+  const all = await A('/documents');
+  const inv = all.filter(d => d.kind === 'invoice' && d.state !== 'cancelled');
+  const mth = todayISO().slice(0, 7);
+  const overdue = inv.filter(d => docState(d) === 'overdue');
+  const openQ = all.filter(d => d.kind === 'quote' && d.state === 'open');
+  $('[data-kpi]', main).innerHTML = [
+    ['Unpaid invoices', money(inv.reduce((a, d) => a + docOwed(d), 0)), `${inv.filter(d => docOwed(d) > 0).length} invoices`, overdue.length > 0, 'unpaid'],
+    ['Overdue', money(overdue.reduce((a, d) => a + docOwed(d), 0)), `${overdue.length} past their due date`, overdue.length > 0, 'overdue'],
+    ['Invoiced this month', money(inv.filter(d => String(d.issue_date).slice(0, 7) === mth).reduce((a, d) => a + num(d.total), 0)), `${inv.filter(d => String(d.issue_date).slice(0, 7) === mth).length} invoices`, false, ''],
+    ['Open quotes', money(openQ.reduce((a, d) => a + num(d.total), 0)), `${openQ.length} waiting for the client`, false, 'open'],
+  ].map(([l, v, n, bad, f]) => `<button type="button" class="card kpi pick ${bad ? 'alert' : ''}" data-f="${f}"><div class="k-label">${l}</div><div class="k-val">${v}</div><div class="k-note">${n}</div></button>`).join('');
+  const tb = $('.toolbar', main);
+  $('input', tb).value = st.q || ''; $('[data-k]', tb).value = st.k || ''; $('[data-s]', tb).value = st.s || '';
+  main.querySelectorAll('.kpi.pick').forEach(c => c.onclick = () => { $('[data-s]', tb).value = c.dataset.f; if (c.dataset.f === 'open') $('[data-k]', tb).value = 'quote'; else if (c.dataset.f) $('[data-k]', tb).value = 'invoice'; draw(); });
+  const draw = () => {
+    const qv = $('input', tb).value.trim().toLowerCase(), k = $('[data-k]', tb).value, sv = $('[data-s]', tb).value;
+    sessionStorage.setItem('docs_f', JSON.stringify({ q: qv, k, s: sv }));
+    const list = all.filter(d => (!k || d.kind === k) && (!sv || docState(d) === sv || (sv === 'unpaid' && ['unpaid', 'overdue', 'partial'].includes(docState(d))))
+      && (!qv || [docNo(d), d.client_name, d.notes, ...docItems(d).map(i => i.desc)].join(' ').toLowerCase().includes(qv)));
+    $('.count', tb).textContent = `${list.length} of ${all.length}`;
+    const card = $('.card.table-wrap', main);
+    if (!list.length) { card.innerHTML = `<p class="empty">${all.length ? 'Nothing matches.' : 'No invoices or quotes yet. Start with New invoice or New quote.'}</p>`; return; }
+    card.innerHTML = `<table class="t bank"><thead><tr><th>Number</th><th>Client</th><th class="d-only">Date</th><th class="d-only">Due</th><th class="money">Total</th><th>Status</th><th></th></tr></thead><tbody>${list.map(d => `<tr data-id="${d.id}" tabindex="0">
+      <td style="white-space:nowrap"><span class="pill ${d.kind === 'quote' ? 'mute' : 'info'}">${d.kind === 'quote' ? 'Quote' : 'Invoice'}</span> <strong>${docNo(d)}</strong></td>
+      <td><strong>${esc(d.client_name || '–')}</strong><div class="m-only muted" style="font-size:12px">${dt(d.issue_date)}</div></td>
+      <td class="d-only">${dt(d.issue_date)}</td><td class="d-only">${d.kind === 'invoice' ? dt(d.due_date) : '<span class="muted">–</span>'}</td>
+      <td class="money">${money(d.total)}${d.state === 'partial' ? `<div class="muted" style="font-size:12px">${money(docOwed(d))} left</div>` : ''}</td>
+      <td>${pill(docState(d))}${d.kind === 'quote' && d.converted_no ? `<div class="muted" style="font-size:12px">→ Invoice ${String(d.converted_no).padStart(6, '0')}</div>` : ''}</td>
+      <td style="white-space:nowrap;text-align:right"><button class="btn sm" type="button" data-pdf="${d.id}">PDF</button></td></tr>`).join('')}</tbody></table>`;
+    card.querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = (e) => { if (e.target.closest('[data-pdf]')) return; docForm(all.find(d => String(d.id) === tr.dataset.id)); });
+    card.querySelectorAll('[data-pdf]').forEach(b => b.onclick = () => openDoc(all.find(d => String(d.id) === b.dataset.pdf)));
+  };
+  tb.addEventListener('input', draw); tb.addEventListener('change', draw); draw();
+}
+
+async function docForm(d) {
+  const isNew = !d.id;
+  const [cs, next] = await Promise.all([clients(), isNew ? A('/documents/next') : null]);
+  let kind = d.kind || 'invoice';
+  const items = isNew ? [] : docItems(d);
+  const locked = d.state === 'cancelled';
+  const form = document.createElement('form'); form.className = 'fgrid'; form.noValidate = true;
+  form.innerHTML = `
+    ${isNew ? `<div class="f full"><label>What are you making?</label><div class="seg" role="group" aria-label="Quote or invoice">
+      <button type="button" data-kind="quote">Quote <small>No. ${String(next.quote).padStart(6, '0')}</small></button><button type="button" data-kind="invoice">Invoice <small>No. ${String(next.invoice).padStart(6, '0')}</small></button></div>
+      <span class="hint" data-kindhint></span></div>`
+    : `<div class="f full doc-status">${pill(docState(d))} ${d.kind === 'invoice' ? `<span>Total ${money(d.total)} · Paid ${money(d.paid)}${docOwed(d) ? ` · <b>${money(docOwed(d))} still owed</b>` : ''}</span>` : d.converted_no ? `<span>Turned into Invoice ${String(d.converted_no).padStart(6, '0')}</span>` : ''}
+      <div class="doc-acts">${d.kind === 'quote' && !d.converted_to && !locked ? '<button type="button" class="btn sm primary" data-convert>Turn into invoice</button>' : ''}
+        ${d.kind === 'invoice' && !locked && docOwed(d) > 0 ? '<button type="button" class="btn sm go" data-pay>Record payment</button>' : ''}
+        ${!locked ? `<button type="button" class="btn sm" data-cancelDoc>Cancel ${d.kind}</button>` : '<button type="button" class="btn sm" data-restore>Restore</button>'}
+        <button type="button" class="btn sm" data-pdfnow>PDF</button></div></div>`}
+    <div class="f full"><label for="d_c">Client</label><select id="d_c"><option value="">Choose a client…</option>${cs.map(c => `<option value="${c.id}"${String(c.id) === String(d.client_id) ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
+      <span class="hint">New client? Add them under Clients first, so this can show on their balance.</span></div>
+    <div class="f full"><label for="d_bt">Extra details under the client name <span style="font-weight:400;color:var(--muted)">(optional)</span></label><textarea id="d_bt" rows="2" placeholder="For example: Attention: Yusuf · VAT no · address">${esc(d.bill_to || '')}</textarea></div>
+    <div class="f"><label for="d_dt">Date</label><input id="d_dt" type="date" value="${String(d.issue_date || todayISO()).slice(0, 10)}"></div>
+    <div class="f" data-duef><label for="d_due">Due date</label><input id="d_due" type="date" value="${d.due_date ? String(d.due_date).slice(0, 10) : addDays(todayISO(), 7)}"></div>
+    <div class="f full"><label>Lines</label>
+      <div class="doc-lines"><div class="dl-h"><span>Details</span><span>Amount (R)</span><span title="Shown under Per Month Costs, not added to the total">Per month</span><span></span></div><div data-lines></div>
+        <div class="dl-add"><button type="button" class="btn sm" data-addline>+ Add line</button><button type="button" class="btn sm" data-addhead>+ Add heading</button>
+          <select data-pick aria-label="Add from price list"><option value="">+ Add from price list…</option>${CONTRACT_SERVICES.map((c, i) => `<option value="${i}">${esc(c.name)}: ${esc(c.desc)}</option>`).join('')}</select></div>
+        <div class="dl-tot"><div><span>Sub total</span><b data-sub>R 0.00</b></div>
+          <div><span>Deposit <button type="button" class="linkbtn" data-half>50%</button></span><input id="d_dep" class="amt" inputmode="decimal" value="${num(d.deposit) || ''}" placeholder="0"></div>
+          <div class="due"><span>Total due</span><b data-tot>R 0.00</b></div><div class="muted" data-mon></div></div></div></div>
+    <div class="f full"><label for="d_n">Notes</label><textarea id="d_n" rows="2">${esc(isNew ? DOC_NOTES[kind] : d.notes || '')}</textarea></div>
+    <p class="form-err full" hidden></p>`;
+  const foot = document.createElement('div'); foot.style.cssText = 'display:contents';
+  foot.innerHTML = `${isNew ? '' : '<button class="btn danger" type="button" data-del>Delete</button>'}<div class="right"><button class="btn" type="button" data-x>Close</button>${locked ? '' : `<button class="btn" type="button" data-savepdf>Save &amp; PDF</button><button class="btn primary" type="button" data-save>${isNew ? 'Save' : 'Save changes'}</button>`}</div>`;
+  const m = modal({ title: isNew ? 'New ' + kind : docName(d) + (d.client_name ? ' · ' + d.client_name : ''), body: form, foot, wide: true });
+  const err = $('.form-err', form), amt = (el) => Number(String(el.value).replace(/[^0-9.\-]/g, '')) || 0;
+  const lineRow = (it = {}) => {
+    const r = document.createElement('div'); r.className = 'dl-row' + (it.heading ? ' head' : '');
+    r.innerHTML = it.heading
+      ? `<input class="dl-d" value="${esc(it.desc || '')}" placeholder="Heading, e.g. Per Month Costs" aria-label="Heading"><span></span><span></span><button type="button" class="o-x" aria-label="Remove">×</button>`
+      : `<input class="dl-d" value="${esc(it.desc || '')}" placeholder="For example: Landing Page Website" aria-label="Details"><input class="amt dl-a" inputmode="decimal" value="${it.amount !== undefined && it.amount !== '' ? num(it.amount) : ''}" placeholder="0" aria-label="Amount">
+        <label class="dl-m"><input type="checkbox"${it.monthly ? ' checked' : ''} aria-label="Per month"></label><button type="button" class="o-x" aria-label="Remove">×</button>`;
+    $('.o-x', r).onclick = () => { r.remove(); totals(); };
+    $('[data-lines]', form).appendChild(r); return r;
+  };
+  const read = () => [...form.querySelectorAll('.dl-row')].map(r => r.classList.contains('head') ? { desc: $('.dl-d', r).value.trim(), heading: true }
+    : { desc: $('.dl-d', r).value.trim(), amount: amt($('.dl-a', r)), monthly: $('.dl-m input', r).checked }).filter(i => i.desc);
+  const totals = () => {
+    const its = read().filter(i => !i.heading), sub = its.filter(i => !i.monthly).reduce((a, i) => a + i.amount, 0), mon = its.filter(i => i.monthly).reduce((a, i) => a + i.amount, 0);
+    $('[data-sub]', form).textContent = money(sub); $('[data-tot]', form).textContent = money(sub - Math.max(0, amt($('#d_dep'))));
+    $('[data-mon]', form).textContent = mon ? `Plus ${money(mon)} per month (shown under Per Month Costs)` : '';
+  };
+  (items.length ? items : [{}]).forEach(lineRow);
+  form.addEventListener('input', totals); form.addEventListener('change', totals);
+  $('[data-addline]', form).onclick = () => $('.dl-d', lineRow()).focus();
+  $('[data-addhead]', form).onclick = () => $('.dl-d', lineRow({ heading: true })).focus();
+  $('[data-pick]', form).onchange = (e) => {
+    const c = CONTRACT_SERVICES[e.target.value]; e.target.value = ''; if (!c) return;
+    const blank = [...form.querySelectorAll('.dl-row:not(.head)')].find(r => !$('.dl-d', r).value.trim()); if (blank) blank.remove();
+    if (c.once) lineRow({ desc: c.desc, amount: c.once });
+    if (c.monthly) lineRow({ desc: c.name === 'Web Dev' ? 'Hosting & Maintenance (Upto 1 Hour of Free Changes)' : c.once ? c.desc + ' (monthly support)' : c.desc, amount: c.monthly, monthly: true });
+    totals();
+  };
+  $('[data-half]', form).onclick = () => { const sub = read().filter(i => !i.heading && !i.monthly).reduce((a, i) => a + i.amount, 0); $('#d_dep').value = Math.round(sub / 2 * 100) / 100; totals(); };
+  const setKind = (k) => {
+    kind = k;
+    form.querySelectorAll('[data-kind]').forEach(b => b.classList.toggle('on', b.dataset.kind === k));
+    $('[data-duef] label', form).textContent = k === 'quote' ? 'Valid until' : 'Due date';
+    const hint = $('[data-kindhint]', form); if (hint) hint.textContent = k === 'quote' ? "A quote doesn't change what the client owes. You can turn it into an invoice later with one tap." : "An invoice adds the total due to the client's balance in Debtors straight away.";
+    const n = $('#d_n'); if (Object.values(DOC_NOTES).includes(n.value) || !n.value) n.value = DOC_NOTES[k];
+    m.el.querySelector('.modal-h h2').textContent = 'New ' + k;
+  };
+  if (isNew) { form.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => setKind(b.dataset.kind)); setKind(kind); }
+  else $('[data-duef] label', form).textContent = d.kind === 'quote' ? 'Valid until' : 'Due date';
+  if (locked) form.querySelectorAll('input,select,textarea,.dl-add button,.o-x,[data-half]').forEach(el => el.disabled = true);
+  totals();
+  $('[data-x]', m.el).onclick = m.close;
+  const after = () => { bust(); route(); };
+  const save = async (pdf) => {
+    err.hidden = true;
+    const body = { kind, client_id: $('#d_c').value, bill_to: $('#d_bt').value, issue_date: $('#d_dt').value, due_date: $('#d_due').value, items: read(), deposit: amt($('#d_dep')), notes: $('#d_n').value };
+    if (!body.client_id) { err.hidden = false; err.textContent = 'Choose the client.'; return; }
+    if (!body.items.filter(i => !i.heading).length) { err.hidden = false; err.textContent = 'Add at least one line.'; return; }
+    const win = pdf ? window.open('', '_blank') : null;
+    try {
+      const saved = await A('/documents' + (isNew ? '' : '/' + d.id), { method: isNew ? 'POST' : 'PUT', body });
+      m.close(); toast(isNew ? `${docName(saved)} saved` : 'Changes saved'); after();
+      if (pdf) openDoc(saved, win);
+    } catch (x) { if (win) win.close(); err.hidden = false; err.textContent = x.message; }
+  };
+  const sv = $('[data-save]', m.el); if (sv) sv.onclick = () => save(false);
+  const sp = $('[data-savepdf]', m.el); if (sp) sp.onclick = () => save(true);
+  const act = async (path, msg, body) => { try { const r = await A(`/documents/${d.id}/${path}`, { method: 'POST', body: body || {} }); m.close(); toast(msg(r)); after(); return r; } catch (x) { toast(x.message, true); } };
+  const cv = $('[data-convert]', form); if (cv) cv.onclick = async () => { if (!confirm('Turn this quote into an invoice? The invoice total goes onto the client\'s balance.')) return; const r = await act('convert', r => `${docName(r)} created`); if (r) docForm(r); };
+  const cn = $('[data-cancelDoc]', form); if (cn) cn.onclick = () => { if (!confirm(d.kind === 'invoice' ? `Cancel this invoice? ${money(d.total)} is taken off ${d.client_name}'s balance.${num(d.paid) ? ' Payments already recorded stay in Transactions.' : ''}` : 'Cancel this quote?')) return; act('cancel', () => d.kind === 'invoice' ? 'Invoice cancelled. Balance updated.' : 'Quote cancelled'); };
+  const rs = $('[data-restore]', form); if (rs) rs.onclick = () => act('restore', () => 'Restored');
+  const pn = $('[data-pdfnow]', form); if (pn) pn.onclick = () => openDoc(d);
+  const py = $('[data-pay]', form); if (py) py.onclick = () => payDoc(d, () => { m.close(); after(); });
+  const dl = $('[data-del]', m.el); if (dl) dl.onclick = async () => {
+    if (!confirm(`Delete ${docName(d)} completely?${d.kind === 'invoice' && d.state !== 'cancelled' ? ` Its ${money(d.total)} comes off the client's balance.` : ''} To keep a record, use Cancel instead.`)) return;
+    try { await A('/documents/' + d.id, { method: 'DELETE' }); m.close(); toast('Deleted'); after(); } catch (x) { toast(x.message, true); }
+  };
+}
+
+function payDoc(d, after) {
+  const body = document.createElement('form'); body.className = 'fgrid'; body.noValidate = true;
+  body.innerHTML = `<p class="f full muted" style="margin:0">${esc(docName(d))} · ${esc(d.client_name || '')} · ${money(docOwed(d))} still owed</p>
+    <div class="f"><label for="p_a">Amount paid (R)</label><input id="p_a" inputmode="decimal" value="${docOwed(d)}"></div>
+    <div class="f"><label for="p_d">Date paid</label><input id="p_d" type="date" value="${todayISO()}"></div>
+    <div class="f"><label for="p_m">Paid by</label><select id="p_m">${['EFT', 'Cash', 'Card', 'PayFast', 'Yoco', 'Other'].map(x => `<option>${x}</option>`).join('')}</select></div>
+    <div class="f"><label for="p_r">Reference <span style="font-weight:400;color:var(--muted)">(optional)</span></label><input id="p_r"></div><p class="form-err full" hidden></p>`;
+  const foot = document.createElement('div'); foot.style.cssText = 'display:contents';
+  foot.innerHTML = `<div class="right"><button class="btn" type="button" data-x>Cancel</button><button class="btn primary" type="button" data-ok>Save payment</button></div>`;
+  const m = modal({ title: 'Record payment', body, foot });
+  $('[data-x]', m.el).onclick = m.close;
+  $('[data-ok]', m.el).onclick = async () => {
+    try { const r = await A(`/documents/${d.id}/pay`, { method: 'POST', body: { amount: $('#p_a').value, tx_date: $('#p_d').value, method: $('#p_m').value, reference: $('#p_r').value } });
+      m.close(); toast(r.state === 'paid' ? `${docName(r)} is paid. It's in Transactions.` : `Payment saved. ${money(docOwed(r))} still owed.`); after && after(); }
+    catch (x) { const e = $('.form-err', body); e.hidden = false; e.textContent = x.message; }
+  };
+}
+
+async function openDoc(d, win) {
+  win = win || window.open('', '_blank');
+  if (!win) return toast('Allow pop-ups for this site to download the PDF.', true);
+  let s = {}; try { s = await A('/settings'); } catch {}
+  const c = (await clients()).find(x => String(x.id) === String(d.client_id)) || {};
+  win.document.open(); win.document.write(docHTML(d, brand(s), c)); win.document.close();
+}
+
+function docHTML(d, B, c) {
+  const e = esc, Q = d.kind === 'quote', no = docNo(d), LOGO = 'https://cdn.shopify.com/s/files/1/0613/0515/9770/files/Untitled_design_13.png?v=1723892185';
+  const R$ = (n) => 'R' + num(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const ddmmyyyy = (iso) => { if (!iso) return ''; const [y, mo, da] = String(iso).slice(0, 10).split('-'); return `${da}/${mo}/${y}`; };
+  const its = docItems(d), once = its.filter(i => i.heading || !i.monthly), mon = its.filter(i => !i.heading && i.monthly);
+  const addr = (/\n/.test(B.address || '') ? String(B.address).split('\n') : String(B.address || '').split(',')).map(x => x.trim()).filter(Boolean);
+  const bank = String(B.bank_details || '').split('\n').map(x => x.trim()).filter(Boolean);
+  const site = String(B.website || 'www.thehouseofservices.co.za').replace(/^https?:\/\//, '');
+  const qr = 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=0&data=' + encodeURIComponent('https://' + site);
+  const rows = (list) => list.map(i => i.heading ? `<tr class="hd"><td colspan="2">${e(i.desc)}</td></tr>` : `<tr><td>${e(i.desc)}</td><td class="r">${R$(i.amount)}</td></tr>`).join('');
+  const paid = d.kind === 'invoice' && d.state === 'paid', cancelled = d.state === 'cancelled';
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${Q ? 'Quote' : 'Invoice'} ${no} · ${e(d.client_name || '')}</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--red:#b8270f;--line:#a8a23c;--ink:#111}
+*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+html{background:#e9edf3} body{margin:0;font:10.5pt/1.35 Arial,Helvetica,sans-serif;color:var(--ink)}
+.bar{position:sticky;top:0;z-index:5;background:#0b1320;color:#fff;display:flex;gap:10px;align-items:center;justify-content:space-between;padding:12px 18px;font:600 14px Arial,sans-serif}
+.bar button{background:#FFC629;color:#0b1320;border:0;border-radius:10px;padding:10px 18px;font:700 14px Arial,sans-serif;cursor:pointer}
+.bar small{color:#9fb0c8;font-weight:500}
+.page{width:210mm;height:297mm;margin:18px auto;background:#fff;box-shadow:0 10px 30px -12px rgba(11,19,32,.35);position:relative;padding:13mm 16mm 20mm 25mm;overflow:hidden}
+.top{display:flex;justify-content:space-between;align-items:flex-start}
+.logo{background:#0b1320;width:56mm;height:22mm;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.logo img{width:100%;height:100%;object-fit:contain}
+.logo b{color:#fff;font:700 10pt Arial;letter-spacing:.1em;text-align:center}
+.no{font-weight:700;font-size:12pt;line-height:1.5;text-align:left;min-width:46mm}
+.from{margin-top:2mm;font-size:10pt;line-height:1.45}
+h3{color:var(--red);font:700 11.5pt Georgia,'Times New Roman',serif;margin:7mm 0 1mm;letter-spacing:.02em}
+.to{font-size:10pt;line-height:1.4;white-space:pre-line}
+table.items{width:100%;border-collapse:collapse;margin-top:10mm;font-size:10pt}
+table.items th{color:var(--red);font-weight:700;text-align:left;font-size:9.5pt;padding:0 0 3mm}
+table.items th.r{text-align:left;padding-left:2mm}
+table.items td{border-top:1px solid var(--line);padding:1.1mm 0}
+table.items tbody tr:last-child td{border-bottom:1px solid var(--line)}
+table.items td.r{text-align:right;background:#f6f6f6;padding-right:1mm;width:38mm}
+table.items tr.hd td{font-weight:700;padding-top:4mm;background:#fff}
+.gap td{border:0 !important;height:3mm;background:#fff !important}
+.tot{margin:5mm 0 0 auto;width:80mm;font-size:12pt}
+.tot div{display:flex;justify-content:space-between;padding:.8mm 0}
+.tot span{color:var(--red);font-weight:700;text-align:right;flex:1;padding-right:6mm}
+.tot b{font-weight:400;background:#f6f6f6;min-width:38mm;text-align:right;padding-right:1mm}
+.notes{margin-top:7mm;font-size:10pt;line-height:1.5}
+.notes u{font-weight:700}
+.pay{margin-top:6mm;font-size:10pt;line-height:1.45}
+.pay h4{color:var(--red);margin:0 0 1mm;font-size:10.5pt}
+.qr{position:absolute;right:16mm;bottom:40mm;width:30mm;height:30mm}
+.thanks{color:var(--red);font-weight:700;font-size:11pt;position:absolute;left:25mm;bottom:30mm}
+.foot{position:absolute;left:8mm;right:10mm;bottom:8mm;display:flex;justify-content:space-between;font-size:8.5pt}
+.stamp{position:absolute;right:20mm;top:42mm;border:3px solid;border-radius:6px;padding:2mm 5mm;font:800 16pt Arial;letter-spacing:.12em;transform:rotate(-8deg);opacity:.85}
+.stamp.paid{color:#1d7a3e;border-color:#1d7a3e} .stamp.cx{color:#9a9a9a;border-color:#9a9a9a}
+@page{size:A4;margin:0}
+@media print{html{background:#fff}.bar{display:none}.page{margin:0;box-shadow:none}}
+@media screen and (max-width:820px){.page{zoom:.46}}
+</style></head><body>
+<div class="bar"><div>${Q ? 'Quote' : 'Invoice'} ${no} · ${e(d.client_name || '')}<br><small>Press the button, then choose “Save as PDF”.</small></div><button onclick="window.print()">Download PDF</button></div>
+<div class="page">
+  ${paid ? '<div class="stamp paid">PAID</div>' : cancelled ? '<div class="stamp cx">CANCELLED</div>' : ''}
+  <div class="top">
+    <div><div class="logo"><img src="${LOGO}" alt="The House of Services" onerror="this.replaceWith(Object.assign(document.createElement('b'),{textContent:'THE HOUSE OF SERVICES'}))"></div>
+      <div class="from">${e(B.business_name)}<br>${addr.map(e).join('<br>')}<br>${e(B.email)} | ${e(B.phone)}<br>Reg No: ${e(B.reg_no)}</div></div>
+    <div class="no">${Q ? 'QUOTE' : 'INVOICE'}: ${no}<br>DATE: ${ddmmyyyy(d.issue_date)}${d.due_date ? `<br><span style="font-weight:400;font-size:10pt">${Q ? 'VALID UNTIL' : 'DUE'}: ${ddmmyyyy(d.due_date)}</span>` : ''}</div>
+  </div>
+  <h3>${Q ? 'QUOTATION FOR:' : 'INVOICE FOR:'}</h3>
+  <div class="to">${e(d.client_name || '')}${d.bill_to ? '\n' + e(d.bill_to) : ''}</div>
+  <table class="items"><thead><tr><th>DETAILS</th><th class="r">AMOUNT</th></tr></thead>
+    <tbody>${rows(once)}${mon.length ? `<tr class="gap"><td colspan="2"></td></tr><tr class="hd"><td colspan="2">Per Month Costs</td></tr>${rows(mon)}` : ''}</tbody></table>
+  <div class="tot"><div><span>SUB TOTAL</span><b>${R$(d.subtotal)}</b></div>${num(d.deposit) ? `<div><span>DEPOSIT</span><b>${R$(d.deposit)}</b></div>` : ''}<div><span>TOTAL DUE</span><b>${R$(d.total)}</b></div>
+    ${d.kind === 'invoice' && num(d.paid) && !paid ? `<div><span>PAID</span><b>${R$(d.paid)}</b></div><div><span>BALANCE</span><b>${R$(num(d.total) - num(d.paid))}</b></div>` : ''}</div>
+  <div class="notes">${d.notes ? `<u>Notes</u>: ${e(d.notes).replace(/\n/g, '<br>')}<br>` : ''}If you have any questions concerning this ${Q ? 'quote' : 'invoice'}, use the following contact information:<br>${e(B.email)} | ${e(B.phone)}</div>
+  <div class="pay"><h4>PAYMENT DETAILS</h4><b>Banking Details:</b><br>${bank.map(e).join('<br>')}<br><br><b>Please Email Proof Of Payment to ${e(B.email)}</b>${!Q ? `<br>Reference: ${no}` : ''}
+    <div style="margin-top:9mm;font-size:8.5pt">Scan The QR-Code to Visit Our Website</div></div>
+  <img class="qr" src="${qr}" alt="" onerror="this.remove()">
+  <div class="thanks">THANK YOU FOR YOUR BUSINESS!</div>
+  <div class="foot"><span>This is an autogenerated ${Q ? 'quote' : 'invoice'}.</span><span>Page 1</span></div>
+</div></body></html>`;
 }
 
 /* ================= time tracking ================= */
@@ -1820,6 +2206,8 @@ async function route() {
     else if (view === 'retainers') await retainersView(arg);
     else if (view === 'debtors') await debtorsView();
     else if (view === 'time') await timeView();
+    else if (view === 'leave') await leaveView();
+    else if (view === 'invoices') await invoicesView();
     else if (view === 'client') await clientView(arg);
     else if (view === 'settings') await settingsView();
     else if (CFG[view]) await listView(CFG[view]);
@@ -1835,7 +2223,7 @@ async function start() {
   document.body.classList.toggle('limited', !isOwner());
   document.querySelectorAll('.side .nav').forEach(a => a.classList.toggle('allow', !isOwner() && allowedViews().includes(a.dataset.v)));
   $('#whoAmI').textContent = 'Logged in as ' + ME.name;
-  refreshLeadBadge(); route();
+  refreshLeadBadge(); refreshLeaveBadge(); route();
 }
 token ? start() : showLogin();
 })();
