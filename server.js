@@ -189,8 +189,8 @@ async function checkNewPassword(pw, exceptId) {
 // Salespeople can only reach the leads routes, and can't delete anything.
 const ALLOWED = {
   // salespeople: Leads and Time
-  sales: /^\/api\/admin\/(me|lead-stats|leads(\/\d+(\/(activity|contact))?)?|proofs\/\d+|time|time\/(clients|clock-in|clock-out))$/,
-  staff: /^\/api\/admin\/(me|time|time\/(clients|clock-in|clock-out))$/,
+  sales: /^\/api\/admin\/(me|lead-stats|leads(\/\d+(\/(activity|contact))?)?|proofs\/\d+|time|time\/(clients|clock-in|clock-out)|leave(\/\d+)?)$/,
+  staff: /^\/api\/admin\/(me|time|time\/(clients|clock-in|clock-out)|leave(\/\d+)?)$/,
 };
 async function auth(req, res, next) {
   const h = req.headers.authorization || '';
@@ -410,6 +410,201 @@ app.put('/api/admin/time/:id', wrap(async (req, res) => {
 }));
 app.delete('/api/admin/time/:id', wrap(async (req, res) => {
   await q('delete from time_entries where id=$1', [req.params.id]);
+  res.json({ ok: true });
+}));
+
+// ---------- invoices & quotes ----------
+// One table for both. An invoice puts an "amount owed" on the client (Debtors); payments against it go to Transactions.
+// Quotes don't touch money until they're turned into an invoice.
+const DOC_START = { invoice: 1130, quote: 2300 };
+const docLabel = (d) => `${d.kind === 'quote' ? 'Quote' : 'Invoice'} ${String(d.doc_no).padStart(6, '0')}`;
+function docTotals(items, deposit) {
+  const list = Array.isArray(items) ? items : [];
+  const subtotal = list.filter((i) => !i.monthly).reduce((a, i) => a + (Number(i.amount) || 0), 0);
+  const dep = Math.max(0, Number(deposit) || 0);
+  return { subtotal: Math.round(subtotal * 100) / 100, total: Math.round((subtotal - dep) * 100) / 100 };
+}
+function docBody(b) {
+  const kind = b.kind === 'quote' ? 'quote' : b.kind === 'invoice' ? 'invoice' : null;
+  if (!kind) throw badReq('Choose whether this is a quote or an invoice.');
+  if (!b.client_id) throw badReq('Choose the client.');
+  const items = (Array.isArray(b.items) ? b.items : []).map((i) => ({ desc: String(i.desc || '').trim(), amount: Math.round((Number(i.amount) || 0) * 100) / 100, monthly: !!i.monthly, heading: !!i.heading }))
+    .filter((i) => i.desc);
+  if (!items.filter((i) => !i.heading).length) throw badReq('Add at least one line.');
+  const t = docTotals(items.filter((i) => !i.heading), b.deposit);
+  if (kind === 'invoice' && t.total <= 0) throw badReq('The total due must be more than R0.');
+  return { kind, client_id: b.client_id, issue_date: b.issue_date || todaySA(), due_date: toNull(b.due_date), items: JSON.stringify(items),
+    deposit: Math.max(0, Number(b.deposit) || 0), notes: toNull(b.notes), bill_to: toNull(b.bill_to), subtotal: t.subtotal, total: t.total };
+}
+const DOC_SELECT = `
+  select d.*, c.name as client_name, c.email as client_email, c.phone as client_phone, c.address as client_address, c.contact_person,
+    coalesce((select sum(amount) from transactions t where t.doc_id = d.id and t.type = 'payment'), 0) as paid,
+    (select max(tx_date) from transactions t where t.doc_id = d.id and t.type = 'payment') as paid_on,
+    (select doc_no from documents x where x.id = d.converted_to) as converted_no,
+    case when d.kind = 'quote' or d.status = 'cancelled' then d.status
+         when coalesce((select sum(amount) from transactions t where t.doc_id = d.id and t.type = 'payment'), 0) >= d.total - 0.005 then 'paid'
+         when coalesce((select sum(amount) from transactions t where t.doc_id = d.id and t.type = 'payment'), 0) > 0 then 'partial'
+         else 'unpaid' end as state
+  from documents d left join clients c on c.id = d.client_id`;
+async function syncDocCharge(db, d) {
+  // keep the invoice's "amount owed" in Transactions in step with the invoice
+  const ch = (await db.query(`select id from transactions where doc_id=$1 and type='charge'`, [d.id])).rows[0];
+  if (d.kind !== 'invoice' || d.status === 'cancelled') { if (ch) await db.query('delete from transactions where id=$1', [ch.id]); return; }
+  const desc = docLabel(d);
+  if (ch) await db.query(`update transactions set client_id=$1, amount=$2, tx_date=$3, description=$4 where id=$5`, [d.client_id, d.total, d.issue_date, desc, ch.id]);
+  else await db.query(`insert into transactions (tx_date, type, client_id, amount, description, doc_id) values ($1,'charge',$2,$3,$4,$5)`, [d.issue_date, d.client_id, d.total, desc, d.id]);
+}
+async function nextDocNo(db, kind) {
+  await db.query('lock table documents in share row exclusive mode');
+  const r = (await db.query(`select coalesce(max(doc_no), $2 - 1) + 1 as n from documents where kind=$1`, [kind, DOC_START[kind]])).rows[0];
+  return Math.max(r.n, DOC_START[kind]);
+}
+const getDoc = async (db, id) => (await db.query(`${DOC_SELECT} where d.id=$1`, [id])).rows[0];
+
+app.get('/api/admin/documents', wrap(async (req, res) => {
+  res.json((await q(`${DOC_SELECT} order by d.issue_date desc, d.id desc`)).rows);
+}));
+app.get('/api/admin/documents/next', wrap(async (req, res) => {
+  const out = {};
+  for (const k of ['invoice', 'quote']) out[k] = Math.max(DOC_START[k], Number((await q(`select coalesce(max(doc_no),0)+1 n from documents where kind=$1`, [k])).rows[0].n));
+  res.json(out);
+}));
+app.post('/api/admin/documents', wrap(async (req, res) => {
+  const v = docBody(req.body || {});
+  const d = await inTx(async (db) => {
+    const no = await nextDocNo(db, v.kind);
+    const row = (await db.query(`insert into documents (kind, doc_no, client_id, issue_date, due_date, items, deposit, notes, bill_to, subtotal, total, status)
+      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) returning *`,
+      [v.kind, no, v.client_id, v.issue_date, v.due_date, v.items, v.deposit, v.notes, v.bill_to, v.subtotal, v.total, v.kind === 'quote' ? 'open' : 'unpaid'])).rows[0];
+    await syncDocCharge(db, row);
+    return getDoc(db, row.id);
+  });
+  res.json(d);
+}));
+app.put('/api/admin/documents/:id', wrap(async (req, res) => {
+  const d = await inTx(async (db) => {
+    const old = (await db.query('select * from documents where id=$1 for update', [req.params.id])).rows[0];
+    if (!old) { const e = new Error('gone'); e.status = 404; throw e; }
+    if (old.status === 'cancelled') throw badReq('This one is cancelled. Restore it first to make changes.');
+    const v = docBody({ ...req.body, kind: old.kind });
+    const row = (await db.query(`update documents set client_id=$1, issue_date=$2, due_date=$3, items=$4, deposit=$5, notes=$6, bill_to=$7, subtotal=$8, total=$9
+      where id=$10 returning *`, [v.client_id, v.issue_date, v.due_date, v.items, v.deposit, v.notes, v.bill_to, v.subtotal, v.total, old.id])).rows[0];
+    await db.query(`update transactions set client_id=$1 where doc_id=$2 and type='payment'`, [v.client_id, old.id]);
+    await syncDocCharge(db, row);
+    return getDoc(db, row.id);
+  });
+  res.json(d);
+}));
+// record a payment against an invoice: shows in Transactions and lowers what the client owes
+app.post('/api/admin/documents/:id/pay', wrap(async (req, res) => {
+  const b = req.body || {};
+  const d = await inTx(async (db) => {
+    const cur = await getDoc(db, req.params.id);
+    if (!cur || cur.kind !== 'invoice') throw badReq('Only invoices can be paid.');
+    if (cur.status === 'cancelled') throw badReq('This invoice is cancelled.');
+    const left = Math.round((Number(cur.total) - Number(cur.paid)) * 100) / 100;
+    const amt = b.amount === undefined || b.amount === '' ? left : Math.round(Number(b.amount) * 100) / 100;
+    if (!(amt > 0)) throw badReq(left > 0 ? 'Enter the amount paid.' : 'This invoice is already paid in full.');
+    await db.query(`insert into transactions (tx_date, type, client_id, amount, description, method, reference, doc_id) values ($1,'payment',$2,$3,$4,$5,$6,$7)`,
+      [b.tx_date || todaySA(), cur.client_id, amt, 'Payment for ' + docLabel(cur), toNull(b.method) || 'EFT', toNull(b.reference), cur.id]);
+    const paid = Number(cur.paid) + amt;
+    await db.query(`update documents set status=$1 where id=$2`, [paid >= Number(cur.total) - 0.005 ? 'paid' : 'partial', cur.id]);
+    return getDoc(db, cur.id);
+  });
+  res.json(d);
+}));
+// cancel: the invoice's amount owed is removed, so the client's balance drops by it
+app.post('/api/admin/documents/:id/cancel', wrap(async (req, res) => {
+  const d = await inTx(async (db) => {
+    const cur = (await db.query('select * from documents where id=$1 for update', [req.params.id])).rows[0];
+    if (!cur) { const e = new Error('gone'); e.status = 404; throw e; }
+    const row = (await db.query(`update documents set status='cancelled' where id=$1 returning *`, [cur.id])).rows[0];
+    await syncDocCharge(db, row);
+    return getDoc(db, cur.id);
+  });
+  res.json(d);
+}));
+app.post('/api/admin/documents/:id/restore', wrap(async (req, res) => {
+  const d = await inTx(async (db) => {
+    const cur = await getDoc(db, req.params.id);
+    if (!cur) { const e = new Error('gone'); e.status = 404; throw e; }
+    const status = cur.kind === 'quote' ? 'open' : Number(cur.paid) >= Number(cur.total) - 0.005 ? 'paid' : Number(cur.paid) > 0 ? 'partial' : 'unpaid';
+    const row = (await db.query(`update documents set status=$1 where id=$2 returning *`, [status, cur.id])).rows[0];
+    await syncDocCharge(db, row);
+    return getDoc(db, cur.id);
+  });
+  res.json(d);
+}));
+// turn a quote into an invoice (new invoice number, same lines)
+app.post('/api/admin/documents/:id/convert', wrap(async (req, res) => {
+  const d = await inTx(async (db) => {
+    const qd = (await db.query('select * from documents where id=$1 for update', [req.params.id])).rows[0];
+    if (!qd || qd.kind !== 'quote') throw badReq('Only quotes can be turned into invoices.');
+    if (qd.converted_to) return getDoc(db, qd.converted_to);
+    if (!(Number(qd.total) > 0)) throw badReq('The quote total must be more than R0 to invoice it.');
+    const no = await nextDocNo(db, 'invoice');
+    const due = new Date(Date.now() + (2 + 7 * 24) * 3600e3).toISOString().slice(0, 10);
+    const inv = (await db.query(`insert into documents (kind, doc_no, client_id, issue_date, due_date, items, deposit, notes, bill_to, subtotal, total, status, from_quote)
+      values ('invoice',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'unpaid',$11) returning *`,
+      [no, qd.client_id, todaySA(), due, qd.items, qd.deposit, qd.notes, qd.bill_to, qd.subtotal, qd.total, qd.id])).rows[0];
+    await db.query(`update documents set status='accepted', converted_to=$1 where id=$2`, [inv.id, qd.id]);
+    await syncDocCharge(db, inv);
+    return getDoc(db, inv.id);
+  });
+  res.json(d);
+}));
+app.delete('/api/admin/documents/:id', wrap(async (req, res) => {
+  await inTx(async (db) => {
+    const cur = (await db.query('select * from documents where id=$1', [req.params.id])).rows[0];
+    if (!cur) return;
+    await db.query(`delete from transactions where doc_id=$1 and type='charge'`, [cur.id]);
+    await db.query(`update transactions set doc_id=null where doc_id=$1`, [cur.id]);   // payments stay in Transactions
+    await db.query(`update documents set converted_to=null where converted_to=$1`, [cur.id]);
+    await db.query('delete from documents where id=$1', [cur.id]);
+  });
+  res.json({ ok: true });
+}));
+
+// ---------- leave ----------
+const LEAVE_TYPES = ['annual', 'sick', 'family', 'unpaid', 'other'];
+function workDays(from, to) {
+  let n = 0; const d = new Date(from + 'T12:00:00Z'), end = new Date(to + 'T12:00:00Z');
+  while (d <= end) { const w = d.getUTCDay(); if (w !== 0 && w !== 6) n++; d.setUTCDate(d.getUTCDate() + 1); }
+  return n;
+}
+app.get('/api/admin/leave', wrap(async (req, res) => {
+  const { rows } = isAdmin(req)
+    ? await q(`select * from leave_requests order by (status='pending') desc, start_date desc, id desc`)
+    : await q(`select * from leave_requests where user_id=$1 order by start_date desc, id desc`, [req.user.uid]);
+  res.json(rows);
+}));
+app.post('/api/admin/leave', wrap(async (req, res) => {
+  const b = req.body || {}, u = who(req);
+  if (!u.id) throw badReq('Leave requests are for team logins.');
+  if (!b.start_date || !b.end_date) throw badReq('Choose the first and last day of your leave.');
+  if (b.end_date < b.start_date) throw badReq('The last day must be on or after the first day.');
+  if (!LEAVE_TYPES.includes(b.leave_type)) throw badReq('Choose the type of leave.');
+  if (!String(b.reason || '').trim()) throw badReq('Add a reason for your leave.');
+  const half = !!b.half_day && b.start_date === b.end_date;
+  const days = half ? 0.5 : workDays(b.start_date, b.end_date);
+  res.json((await q(`insert into leave_requests (user_id, user_name, start_date, end_date, days, half_day, leave_type, reason)
+    values ($1,$2,$3,$4,$5,$6,$7,$8) returning *`, [u.id, u.name, b.start_date, b.end_date, days, half, b.leave_type, String(b.reason).trim()])).rows[0]);
+}));
+// owner: approve / decline (with a note). team member: cancel their own request while it's still pending.
+app.put('/api/admin/leave/:id', wrap(async (req, res) => {
+  const b = req.body || {};
+  const l = (await q('select * from leave_requests where id=$1', [req.params.id])).rows[0];
+  if (!l) { const e = new Error('gone'); e.status = 404; throw e; }
+  if (!isAdmin(req)) {
+    if (String(l.user_id) !== String(req.user.uid)) return res.status(403).json({ error: "You don't have access to that." });
+    if (b.status !== 'cancelled' || l.status !== 'pending') throw badReq('You can only cancel a request that is still waiting for approval.');
+    return res.json((await q(`update leave_requests set status='cancelled', decided_at=now() where id=$1 returning *`, [l.id])).rows[0]);
+  }
+  if (!['approved', 'declined', 'pending', 'cancelled'].includes(b.status)) throw badReq('Choose approve or decline.');
+  res.json((await q(`update leave_requests set status=$1, owner_note=$2, decided_at=now() where id=$3 returning *`, [b.status, toNull(b.owner_note), l.id])).rows[0]);
+}));
+app.delete('/api/admin/leave/:id', wrap(async (req, res) => {
+  await q('delete from leave_requests where id=$1', [req.params.id]);
   res.json({ ok: true });
 }));
 
@@ -935,6 +1130,46 @@ alter table contracts add column if not exists duration text;
 alter table contracts add column if not exists place text;
 alter table contracts add column if not exists signed boolean not null default false;
 alter table contracts add column if not exists signed_at date;
+-- invoices & quotes
+create table if not exists documents (
+  id           bigserial primary key,
+  kind         text not null check (kind in ('invoice','quote')),
+  doc_no       int not null,
+  client_id    bigint references clients(id) on delete set null,
+  issue_date   date not null default current_date,
+  due_date     date,
+  items        text not null default '[]',
+  deposit      numeric(12,2) not null default 0,
+  subtotal     numeric(12,2) not null default 0,
+  total        numeric(12,2) not null default 0,
+  notes        text,
+  bill_to      text,
+  status       text not null default 'unpaid',
+  from_quote   bigint,
+  converted_to bigint,
+  created_at   timestamptz not null default now(),
+  unique (kind, doc_no)
+);
+alter table documents enable row level security;
+alter table transactions add column if not exists doc_id bigint references documents(id) on delete set null;
+create index if not exists idx_tx_doc on transactions(doc_id);
+-- leave requests from team logins
+create table if not exists leave_requests (
+  id          bigserial primary key,
+  user_id     bigint references app_users(id) on delete set null,
+  user_name   text not null,
+  start_date  date not null,
+  end_date    date not null,
+  days        numeric(5,1) not null default 0,
+  half_day    boolean not null default false,
+  leave_type  text not null default 'annual',
+  reason      text,
+  status      text not null default 'pending' check (status in ('pending','approved','declined','cancelled')),
+  owner_note  text,
+  decided_at  timestamptz,
+  created_at  timestamptz not null default now()
+);
+alter table leave_requests enable row level security;
 -- clients who already paid everything off: tick their leftover months
 update retainer_months m set status = 'rec'
 where m.status = 'not_rec' and m.amount = 0
