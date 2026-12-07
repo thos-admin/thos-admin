@@ -425,7 +425,8 @@ function docTotals(items, deposit, depositPct) {
   const subtotal = r2(list.filter((i) => !i.monthly && !i.heading).reduce((a, i) => a + (Number(i.amount) || 0), 0));
   const pct = depositPct === null || depositPct === undefined || depositPct === '' ? null : Math.min(100, Math.max(0, Number(depositPct) || 0));
   const dep = Math.min(subtotal, Math.max(0, pct !== null ? r2(subtotal * pct / 100) : r2(deposit)));
-  return { subtotal, deposit: dep, deposit_pct: pct, total: r2(subtotal - dep) };
+  // the deposit is what you ask for upfront; it is NOT taken off. The full amount is owed until payments come in.
+  return { subtotal, deposit: dep, deposit_pct: pct, total: subtotal };
 }
 function docBody(b) {
   const kind = b.kind === 'quote' ? 'quote' : b.kind === 'invoice' ? 'invoice' : null;
@@ -1160,6 +1161,10 @@ create table if not exists documents (
 );
 alter table documents enable row level security;
 alter table documents add column if not exists deposit_pct numeric(5,2);
+-- deposits are no longer subtracted: invoices and quotes owe their full subtotal (keeps Debtors in step)
+update documents set total = subtotal where total <> subtotal;
+update transactions t set amount = d.subtotal from documents d
+  where t.doc_id = d.id and t.type = 'charge' and d.kind = 'invoice' and d.status <> 'cancelled' and t.amount <> d.subtotal;
 alter table transactions add column if not exists doc_id bigint references documents(id) on delete set null;
 create index if not exists idx_tx_doc on transactions(doc_id);
 -- leave requests from team logins
