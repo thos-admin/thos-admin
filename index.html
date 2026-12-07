@@ -1456,7 +1456,7 @@ async function docForm(d) {
         <div class="dl-tot"><div><span>Sub total</span><b data-sub>R 0.00</b></div>
           <div><span>Deposit</span><div class="dep"><input id="d_dep" class="amt" inputmode="decimal" value="${d.deposit_pct != null ? num(d.deposit_pct) : num(d.deposit) || ''}" placeholder="0"><select id="d_depm" aria-label="Deposit as amount or percentage"><option value="R"${d.deposit_pct == null ? ' selected' : ''}>R</option><option value="%"${d.deposit_pct != null ? ' selected' : ''}>%</option></select></div></div>
           <div class="muted" data-depnote></div>
-          <div class="due"><span>Total due</span><b data-tot>R 0.00</b></div><div class="muted" data-mon></div></div></div></div>
+          <div class="due"><span>Total</span><b data-tot>R 0.00</b></div><div class="muted" data-mon></div></div></div></div>
     <div class="f full"><label for="d_n">Notes</label><textarea id="d_n" rows="2">${esc(isNew ? DOC_NOTES[kind] : d.notes || '')}</textarea></div>
     <p class="form-err full" hidden></p>`;
   const foot = document.createElement('div'); foot.style.cssText = 'display:contents';
@@ -1483,8 +1483,8 @@ async function docForm(d) {
     form.querySelectorAll('.dl-row:not(.head)').forEach(r => { const q = $('.dl-q', r).value.trim() === '' ? 1 : amt($('.dl-q', r)); $('.dl-t', r).textContent = money(q * amt($('.dl-p', r))); });
     const its = read().filter(i => !i.heading), sub = its.filter(i => !i.monthly).reduce((a, i) => a + i.amount, 0), mon = its.filter(i => i.monthly).reduce((a, i) => a + i.amount, 0);
     const dep = depOf(sub);
-    $('[data-sub]', form).textContent = money(sub); $('[data-tot]', form).textContent = money(sub - dep);
-    $('[data-depnote]', form).textContent = dep ? ($('#d_depm').value === '%' ? `Deposit = ${money(dep)}` : sub ? `That's ${Math.round(dep / sub * 1000) / 10}% of the subtotal` : '') : '';
+    $('[data-sub]', form).textContent = money(sub); $('[data-tot]', form).textContent = money(sub);
+    $('[data-depnote]', form).textContent = dep ? `Deposit due upfront: ${money(dep)}${$('#d_depm').value === '%' ? '' : sub ? ` (${Math.round(dep / sub * 1000) / 10}%)` : ''}. Not taken off: the full total is owed until you record payments.` : '';
     $('[data-mon]', form).textContent = mon ? `Plus ${money(mon)} per month (shown under Monthly costs)` : '';
   };
   (items.length ? items : [{}]).forEach(lineRow);
@@ -1694,11 +1694,13 @@ tr.sec td{font:700 9.5pt Montserrat,sans-serif;color:var(--n);background:#fff !i
     <div class="bottom">
       <div>${d.notes ? `<div class="note"><b>Notes</b><br>${e(d.notes).replace(/\n/g, '<br>')}</div>` : ''}</div>
       <div class="tot">
-        <div><span>Subtotal</span><b>${R$(d.subtotal)}</b></div>
-        ${num(d.deposit) ? `<div><span>${Q ? 'Deposit' : 'Less deposit'}${depPct ? ` (${depPct % 1 ? depPct : depPct.toFixed(0)}%)` : ''}</span><b>${Q ? '' : '− '}${R$(d.deposit)}</b></div>` : ''}
-        ${part ? `<div><span>Paid so far</span><b>− ${R$(d.paid)}</b></div>` : ''}
-        <div class="due"><span>${Q && num(d.deposit) ? 'Deposit due' : 'Total due'}</span><b>${R$(part ? num(d.total) - num(d.paid) : Q && num(d.deposit) ? d.deposit : d.total)}</b></div>
-        ${Q && num(d.deposit) ? `<div><span>Balance on completion</span><b>${R$(d.total)}</b></div>` : ''}
+        <div><span>Total</span><b>${R$(d.subtotal)}</b></div>
+        ${(() => {
+          const pay = d.kind === 'invoice' ? num(d.paid) : 0, left = Math.max(0, num(d.total) - pay), dep = num(d.deposit);
+          const pctTxt = depPct ? ` (${depPct % 1 ? depPct : depPct.toFixed(0)}%)` : '';
+          if (dep && !pay) return `<div class="due"><span>Deposit due${pctTxt}</span><b>${R$(dep)}</b></div><div><span>Balance on completion</span><b>${R$(num(d.total) - dep)}</b></div>`;
+          return `${pay ? `<div><span>Paid so far</span><b>− ${R$(pay)}</b></div>` : ''}<div class="due"><span>${pay ? 'Balance due' : 'Total due'}</span><b>${R$(left)}</b></div>`;
+        })()}
         ${monTotal ? `<div class="pm"><span>Then monthly</span><b>${R$(monTotal)}</b></div>` : ''}
       </div>
     </div>
