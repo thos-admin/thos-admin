@@ -401,7 +401,7 @@ const todayISO = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.g
 const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0,10); };
 const waNum = (p) => { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('0')) d = '27' + d.slice(1); return d; };
 const PILL = {
-  active:'good', paid:'good', won:'good', approved:'good', accepted:'good', open:'info', pending:'warn', declined:'bad', completed:'mute', ended:'mute', cancelled:'mute', void:'mute', lost:'mute', draft:'mute',
+  active:'good', paid:'good', won:'good', generated:'info', approved:'good', accepted:'good', open:'info', pending:'warn', declined:'bad', completed:'mute', ended:'mute', cancelled:'mute', void:'mute', lost:'mute', draft:'mute',
   paused:'warn', partial:'warn', follow_up:'warn', quoted:'info', contacted:'info', unpaid:'info', sent:'info', new:'warn', overdue:'bad', retainer:'info', project:'mute',
 };
 const pill = (s) => s ? `<span class="pill ${PILL[s] || 'mute'}">${esc(s[0].toUpperCase() + s.slice(1).replace(/_/g, ' '))}</span>` : '';
@@ -1379,6 +1379,7 @@ const docNo = (d) => String(d.doc_no || '').padStart(6, '0');
 const docName = (d) => `${d.kind === 'quote' ? 'Quote' : 'Invoice'} ${docNo(d)}`;
 const docItems = (d) => { let j = []; try { j = JSON.parse(d.items || '[]'); } catch {} return (Array.isArray(j) ? j : []).map(i => i.heading ? i : { ...i, qty: i.qty ?? 1, price: i.price ?? num(i.amount), amount: i.amount ?? num(i.qty ?? 1) * num(i.price) }); };
 const docState = (d) => d.kind === 'invoice' && ['unpaid', 'partial'].includes(d.state) && d.due_date && String(d.due_date).slice(0, 10) < todayISO() ? 'overdue' : d.state;
+const docShown = (d) => d.state === 'cancelled' ? 'cancelled' : d.kind === 'invoice' ? 'generated' : d.state;   // what the list shows
 const docOwed = (d) => d.kind === 'invoice' && d.state !== 'cancelled' ? Math.max(0, num(d.total) - num(d.paid)) : 0;
 const DOC_NOTES = { quote: 'A deposit is required to commence the project.', invoice: 'Please use the invoice number as your payment reference.' };
 
@@ -1390,7 +1391,7 @@ async function invoicesView() {
     <div class="stat-grid" data-kpi></div>
     <div class="toolbar"><input type="search" placeholder="Search number, client or line" aria-label="Search">
       <select data-k aria-label="Show"><option value="">Invoices and quotes</option><option value="invoice">Invoices</option><option value="quote">Quotes</option></select>
-      <select data-s aria-label="Status"><option value="">Any status</option>${['unpaid', 'overdue', 'partial', 'paid', 'open', 'accepted', 'cancelled'].map(x => `<option value="${x}">${cap(x)}</option>`).join('')}</select><span class="count"></span></div>
+      <select data-s aria-label="Status"><option value="">Any status</option>${[['generated', 'Generated invoices'], ['open', 'Open quotes'], ['accepted', 'Accepted quotes'], ['cancelled', 'Cancelled']].map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select><span class="count"></span></div>
     <div class="card table-wrap"><p class="empty">Loading…</p></div>`;
   $('[data-newq]', main).onclick = () => docForm({ kind: 'quote' });
   $('[data-newi]', main).onclick = () => docForm({ kind: 'invoice' });
@@ -1400,7 +1401,7 @@ async function invoicesView() {
   const overdue = inv.filter(d => docState(d) === 'overdue');
   const openQ = all.filter(d => d.kind === 'quote' && d.state === 'open');
   $('[data-kpi]', main).innerHTML = [
-    ['Unpaid invoices', money(inv.filter(d => ['unpaid', 'partial', 'overdue'].includes(docState(d))).reduce((a, d) => a + docOwed(d), 0)), `${inv.filter(d => ['unpaid', 'partial', 'overdue'].includes(docState(d))).length} invoices`, overdue.length > 0, 'unpaid'],
+    ['Still owed on invoices', money(inv.reduce((a, d) => a + docOwed(d), 0)), `${inv.filter(d => docOwed(d) > 0).length} invoices with money owing`, false, 'owed'],
     ['Overdue', money(overdue.reduce((a, d) => a + docOwed(d), 0)), `${overdue.length} past their due date`, overdue.length > 0, 'overdue'],
     ['Invoiced this month', money(inv.filter(d => String(d.issue_date).slice(0, 7) === mth).reduce((a, d) => a + num(d.total), 0)), `${inv.filter(d => String(d.issue_date).slice(0, 7) === mth).length} invoices`, false, ''],
     ['Open quotes', money(openQ.reduce((a, d) => a + num(d.subtotal), 0)), `${openQ.length} waiting for the client`, false, 'open'],
@@ -1411,7 +1412,7 @@ async function invoicesView() {
   const draw = () => {
     const qv = $('input', tb).value.trim().toLowerCase(), k = $('[data-k]', tb).value, sv = $('[data-s]', tb).value;
     sessionStorage.setItem('docs_f', JSON.stringify({ q: qv, k, s: sv }));
-    const list = all.filter(d => (!k || d.kind === k) && (!sv || docState(d) === sv || (sv === 'unpaid' && ['unpaid', 'overdue', 'partial'].includes(docState(d))))
+    const list = all.filter(d => (!k || d.kind === k) && (!sv || docShown(d) === sv || (sv === 'owed' && docOwed(d) > 0) || (sv === 'overdue' && docState(d) === 'overdue'))
       && (!qv || [docNo(d), d.client_name, d.notes, ...docItems(d).map(i => i.desc)].join(' ').toLowerCase().includes(qv)));
     $('.count', tb).textContent = `${list.length} of ${all.length}`;
     const card = $('.card.table-wrap', main);
@@ -1421,11 +1422,10 @@ async function invoicesView() {
       <td><strong>${esc(d.client_name || '–')}</strong><div class="m-only muted" style="font-size:12px">${dt(d.issue_date)}</div></td>
       <td class="d-only">${dt(d.issue_date)}</td><td class="d-only">${d.kind === 'invoice' ? dt(d.due_date) : '<span class="muted">–</span>'}</td>
       <td class="money">${money(d.kind === 'quote' ? d.subtotal : d.total)}${d.state === 'partial' ? `<div class="muted" style="font-size:12px">${money(docOwed(d))} left</div>` : ''}</td>
-      <td><button type="button" class="st-pill" data-st="${d.id}" title="Change status">${pill(docState(d))}</button>${d.kind === 'quote' && d.converted_no ? `<div class="muted" style="font-size:12px">→ Invoice ${String(d.converted_no).padStart(6, '0')}</div>` : ''}</td>
+      <td>${pill(docShown(d))}${d.kind === 'quote' && d.converted_no ? `<div class="muted" style="font-size:12px">→ Invoice ${String(d.converted_no).padStart(6, '0')}</div>` : ''}</td>
       <td style="white-space:nowrap;text-align:right"><button class="btn sm" type="button" data-edit="${d.id}">Edit</button> <button class="btn sm" type="button" data-pdf="${d.id}">PDF</button> <button class="btn sm danger-ghost" type="button" data-del="${d.id}" title="Delete" aria-label="Delete ${docName(d)}">Delete</button></td></tr>`).join('')}</tbody></table>`;
     card.querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = (e) => { if (e.target.closest('[data-pdf],[data-del],[data-edit],[data-st]')) return; docForm(all.find(d => String(d.id) === tr.dataset.id)); });
     card.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => docForm(all.find(d => String(d.id) === b.dataset.edit)));
-    card.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { const d = all.find(x => String(x.id) === b.dataset.st); if (d.state === 'cancelled') return docForm(d); statusDoc(d, () => invoicesView()); });
     card.querySelectorAll('[data-del]').forEach(b => b.onclick = () => deleteDoc(all.find(d => String(d.id) === b.dataset.del), () => { bust(); invoicesView(); }));
     card.querySelectorAll('[data-pdf]').forEach(b => b.onclick = () => openDoc(all.find(d => String(d.id) === b.dataset.pdf)));
   };
@@ -1443,10 +1443,9 @@ async function docForm(d) {
     ${isNew ? `<div class="f full"><label>What are you making?</label><div class="seg" role="group" aria-label="Quote or invoice">
       <button type="button" data-kind="quote">Quote <small>No. ${String(next.quote).padStart(6, '0')}</small></button><button type="button" data-kind="invoice">Invoice <small>No. ${String(next.invoice).padStart(6, '0')}</small></button></div>
       <span class="hint" data-kindhint></span></div>`
-    : `<div class="f full doc-status">${pill(docState(d))} ${d.kind === 'invoice' ? `<span>Total ${money(d.total)} · Paid ${money(d.paid)}${docOwed(d) ? ` · <b>${money(docOwed(d))} still owed</b>` : ''}</span>` : d.converted_no ? `<span>Turned into Invoice ${String(d.converted_no).padStart(6, '0')}</span>` : ''}
+    : `<div class="f full doc-status">${pill(docShown(d))} ${d.kind === 'invoice' ? `<span>Total ${money(d.total)} · Paid ${money(d.paid)}${docOwed(d) ? ` · <b>${money(docOwed(d))} still owed</b>` : ''}</span>` : d.converted_no ? `<span>Turned into Invoice ${String(d.converted_no).padStart(6, '0')}</span>` : ''}
       <div class="doc-acts">${d.kind === 'quote' && !d.converted_to && !locked ? '<button type="button" class="btn sm primary" data-convert>Turn into invoice</button>' : ''}
         ${d.kind === 'invoice' && !locked && docOwed(d) > 0 ? '<button type="button" class="btn sm go" data-pay>Record payment</button>' : ''}
-        ${!locked ? '<button type="button" class="btn sm" data-status>Change status</button>' : ''}
         ${!locked ? `<button type="button" class="btn sm" data-cancelDoc>Cancel ${d.kind}</button>` : '<button type="button" class="btn sm" data-restore>Restore</button>'}
         <button type="button" class="btn sm" data-pdfnow>PDF</button></div></div>`}
     <div class="f full"><label for="d_c">Client</label><select id="d_c"><option value="">Choose a client…</option>${cs.map(c => `<option value="${c.id}"${String(c.id) === String(d.client_id) ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
@@ -1539,30 +1538,8 @@ async function docForm(d) {
   const cn = $('[data-cancelDoc]', form); if (cn) cn.onclick = () => { if (!confirm(d.kind === 'invoice' ? `Cancel this invoice? ${money(d.total)} is taken off ${d.client_name}'s balance.${num(d.paid) ? ' Payments already recorded stay in Transactions.' : ''}` : 'Cancel this quote?')) return; act('cancel', () => d.kind === 'invoice' ? 'Invoice cancelled. Balance updated.' : 'Quote cancelled'); };
   const rs = $('[data-restore]', form); if (rs) rs.onclick = () => act('restore', () => 'Restored');
   const pn = $('[data-pdfnow]', form); if (pn) pn.onclick = () => openDoc(d);
-  const cs2 = $('[data-status]', form); if (cs2) cs2.onclick = () => statusDoc(d, () => { m.close(); after(); });
   const py = $('[data-pay]', form); if (py) py.onclick = () => payDoc(d, () => { m.close(); after(); });
   const dl = $('[data-del]', m.el); if (dl) dl.onclick = () => deleteDoc(d, () => { m.close(); after(); });
-}
-
-// Change the status label. For your records only: it doesn't touch balances or Transactions.
-function statusDoc(d, after) {
-  const inv = d.kind === 'invoice';
-  const opts = inv ? [['unpaid', 'Unpaid'], ['partial', 'Partially paid'], ['paid', 'Paid'], ['auto', 'Automatic (follow the payments I record)']]
-    : [['open', 'Open (waiting for the client)'], ['accepted', 'Accepted'], ['declined', 'Declined']];
-  const cur = inv ? (d.manual_status || 'auto') : d.status;
-  const body = document.createElement('div');
-  body.innerHTML = `<p class="muted" style="margin:0 0 12px">${esc(docName(d))} · ${esc(d.client_name || '')}</p>
-    <div class="st-opts">${opts.map(([v, l]) => `<label class="st-opt"><input type="radio" name="st" value="${v}"${v === cur ? ' checked' : ''}> ${l}</label>`).join('')}</div>
-    <p class="muted" style="margin:12px 0 0;font-size:13px">This only changes the label, for your records. Balances, Debtors and Transactions stay as they are.</p>`;
-  const foot = document.createElement('div'); foot.style.cssText = 'display:contents';
-  foot.innerHTML = `<div class="right"><button class="btn" type="button" data-x>Cancel</button><button class="btn primary" type="button" data-ok>Save status</button></div>`;
-  const m = modal({ title: 'Change status', body, foot });
-  $('[data-x]', m.el).onclick = m.close;
-  $('[data-ok]', m.el).onclick = async () => {
-    const v = $('input[name=st]:checked', body)?.value; if (!v) return;
-    try { const r = await A(`/documents/${d.id}/status`, { method: 'POST', body: { status: v } }); m.close(); toast(`Status: ${cap(docState(r)).replace('Partial', 'Partially paid')}`); after && after(); }
-    catch (x) { toast(x.message, true); }
-  };
 }
 
 async function deleteDoc(d, after) {
@@ -1707,7 +1684,7 @@ tr.sec td{font:700 9.5pt Montserrat,sans-serif;color:var(--n);background:#fff !i
     <div><img src="${LOGO}" alt="The House of Services" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'fb',textContent:'THE HOUSE OF SERVICES'}))"></div>
     <div class="ttl"><h1>${KIND.toUpperCase()}<span>.</span></h1><div class="no">No. ${no}</div></div>
   </div>
-  ${paid ? '<div class="stamp paid">PAID</div>' : cancelled ? '<div class="stamp cx">CANCELLED</div>' : ''}
+  ${cancelled ? '<div class="stamp cx">CANCELLED</div>' : ''}
   <div class="body">
     <p class="hello">Hi <b>${e(who)}</b>, ${Q ? 'thanks for considering us! Here’s your quote for the work we discussed.' : 'thank you for choosing us! Here’s your invoice.'}</p>
     <div class="cards">
