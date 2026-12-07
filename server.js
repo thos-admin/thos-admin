@@ -452,6 +452,7 @@ const DOC_SELECT = `
     (select max(tx_date) from transactions t where t.doc_id = d.id and t.type = 'payment') as paid_on,
     (select doc_no from documents x where x.id = d.converted_to) as converted_no,
     case when d.kind = 'quote' or d.status = 'cancelled' then d.status
+         when d.manual_status is not null then d.manual_status
          when coalesce((select sum(amount) from transactions t where t.doc_id = d.id and t.type = 'payment'), 0) >= d.total - 0.005 then 'paid'
          when coalesce((select sum(amount) from transactions t where t.doc_id = d.id and t.type = 'payment'), 0) > 0 then 'partial'
          else 'unpaid' end as state
@@ -534,6 +535,25 @@ app.post('/api/admin/documents/:id/cancel', wrap(async (req, res) => {
   });
   res.json(d);
 }));
+// change the status label only, for your records. It never changes balances or Transactions.
+app.post('/api/admin/documents/:id/status', wrap(async (req, res) => {
+  const st = (req.body || {}).status;
+  const d = await inTx(async (db) => {
+    const cur = (await db.query('select * from documents where id=$1 for update', [req.params.id])).rows[0];
+    if (!cur) { const e = new Error('gone'); e.status = 404; throw e; }
+    if (cur.status === 'cancelled') throw badReq('Restore it first to change the status.');
+    if (cur.kind === 'invoice') {
+      if (!['unpaid', 'partial', 'paid', 'auto'].includes(st)) throw badReq('Choose a status.');
+      await db.query('update documents set manual_status=$1 where id=$2', [st === 'auto' ? null : st, cur.id]);
+    } else {
+      if (!['open', 'accepted', 'declined'].includes(st)) throw badReq('Choose a status.');
+      await db.query('update documents set status=$1 where id=$2', [st, cur.id]);
+    }
+    return getDoc(db, cur.id);
+  });
+  res.json(d);
+}));
+
 app.post('/api/admin/documents/:id/restore', wrap(async (req, res) => {
   const d = await inTx(async (db) => {
     const cur = await getDoc(db, req.params.id);
@@ -1161,6 +1181,7 @@ create table if not exists documents (
 );
 alter table documents enable row level security;
 alter table documents add column if not exists deposit_pct numeric(5,2);
+alter table documents add column if not exists manual_status text;   -- status you set by hand (records only)
 -- deposits are no longer subtracted: invoices and quotes owe their full subtotal (keeps Debtors in step)
 update documents set total = subtotal where total <> subtotal;
 update transactions t set amount = d.subtotal from documents d
