@@ -1421,7 +1421,7 @@ async function invoicesView() {
       <td style="white-space:nowrap"><span class="pill ${d.kind === 'quote' ? 'mute' : 'info'}">${d.kind === 'quote' ? 'Quote' : 'Invoice'}</span> <strong>${docNo(d)}</strong></td>
       <td><strong>${esc(d.client_name || '–')}</strong><div class="m-only muted" style="font-size:12px">${dt(d.issue_date)}</div></td>
       <td class="d-only">${dt(d.issue_date)}</td><td class="d-only">${d.kind === 'invoice' ? dt(d.due_date) : '<span class="muted">–</span>'}</td>
-      <td class="money">${money(d.subtotal)}${d.kind === 'invoice' && num(d.bbf) ? `<div class="muted" style="font-size:12px">+ ${money(d.bbf)} brought forward</div>` : ''}</td>
+      <td class="money">${d.kind === 'invoice' && num(d.bbf) && !num(d.subtotal) ? `${money(d.bbf)}<div class="muted" style="font-size:12px">Balance only</div>` : `${money(d.subtotal)}${d.kind === 'invoice' && num(d.bbf) ? `<div class="muted" style="font-size:12px">+ ${money(d.bbf)} brought forward</div>` : ''}`}</td>
       <td>${pill(docShown(d))}${d.kind === 'quote' && d.converted_no ? `<div class="muted" style="font-size:12px">→ Invoice ${String(d.converted_no).padStart(6, '0')}</div>` : ''}</td>
       <td style="white-space:nowrap;text-align:right"><button class="btn sm" type="button" data-edit="${d.id}">Edit</button> <button class="btn sm" type="button" data-pdf="${d.id}">PDF</button> <button class="btn sm danger-ghost" type="button" data-del="${d.id}" title="Delete" aria-label="Delete ${docName(d)}">Delete</button></td></tr>`).join('')}</tbody></table>`;
     card.querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = (e) => { if (e.target.closest('[data-pdf],[data-del],[data-edit],[data-st]')) return; docForm(all.find(d => String(d.id) === tr.dataset.id)); });
@@ -1544,7 +1544,7 @@ async function docForm(d) {
       deposit: pctMode ? 0 : amt($('#d_dep')), deposit_pct: pctMode && $('#d_dep').value.trim() !== '' ? amt($('#d_dep')) : null, notes: $('#d_n').value,
       bbf: kind === 'invoice' && $('#d_bbfon').checked ? amt($('#d_bbf')) : null };
     if (!body.client_id) { err.hidden = false; err.textContent = 'Choose the client.'; return; }
-    if (!body.items.filter(i => !i.heading).length) { err.hidden = false; err.textContent = 'Add at least one line.'; return; }
+    if (!body.items.filter(i => !i.heading).length && !num(body.bbf)) { err.hidden = false; err.textContent = 'Add at least one line, or tick Balance brought forward for a balance-only invoice.'; return; }
     const win = pdf ? window.open('', '_blank') : null;
     try {
       const saved = await A('/documents' + (isNew ? '' : '/' + d.id), { method: isNew ? 'POST' : 'PUT', body });
@@ -1696,7 +1696,7 @@ tr.sec td{font:700 9.5pt Montserrat,sans-serif;color:var(--n);background:#fff !i
         <div><span>Number</span><b>${no}</b></div><div><span>Date</span><b>${longDate(d.issue_date)}</b></div>
         ${d.due_date ? `<div><span>${Q ? 'Valid until' : 'Due'}</span><b>${longDate(d.due_date)}</b></div>` : ''}</div>
     </div>
-    <table class="items"><thead><tr><th>Description</th><th class="c">Qty</th><th class="r">Unit price</th><th class="r">Total</th></tr></thead><tbody>${rows(once)}</tbody></table>
+    <table class="items"><thead><tr><th>Description</th><th class="c">Qty</th><th class="r">Unit price</th><th class="r">Total</th></tr></thead><tbody>${once.length ? rows(once) : `<tr><td colspan="4" style="color:var(--mut)">No new charges this period. This invoice shows your outstanding balance.</td></tr>`}</tbody></table>
     ${mon.length ? `<div class="monthly"><h3>Monthly costs <small>billed every month, not included in the total below</small></h3>
       <table class="items"><thead><tr><th>Description</th><th class="c">Qty</th><th class="r">Unit price</th><th class="r">Per month</th></tr></thead><tbody>${rows(mon)}</tbody></table></div>` : ''}
     <div class="bottom">
@@ -1705,7 +1705,7 @@ tr.sec td{font:700 9.5pt Montserrat,sans-serif;color:var(--n);background:#fff !i
         ${(() => {
           const bb = Q ? 0 : num(d.bbf), dep = num(d.deposit);
           const pctTxt = depPct ? ` (${depPct % 1 ? depPct : depPct.toFixed(0)}%)` : '';
-          const top = bb ? `<div><span>Balance brought forward</span><b>${R$(bb)}</b></div><div><span>This invoice</span><b>${R$(d.subtotal)}</b></div>` : `<div><span>Total</span><b>${R$(d.subtotal)}</b></div>`;
+          const top = bb ? `<div><span>Balance brought forward</span><b>${R$(bb)}</b></div>${num(d.subtotal) ? `<div><span>This invoice</span><b>${R$(d.subtotal)}</b></div>` : ''}` : `<div><span>Total</span><b>${R$(d.subtotal)}</b></div>`;
           if (dep && !bb) return top + `<div class="due"><span>Deposit due${pctTxt}</span><b>${R$(dep)}</b></div><div><span>Balance on completion</span><b>${R$(num(d.subtotal) - dep)}</b></div>`;
           return top + `<div class="due"><span>Total due</span><b>${R$(num(d.subtotal) + bb)}</b></div>${dep ? `<div><span>Deposit due upfront${pctTxt}</span><b>${R$(dep)}</b></div>` : ''}`;
         })()}
