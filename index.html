@@ -286,8 +286,9 @@ body.limited .side .nav:not(.allow), body.limited .side-group, body.limited .sid
 .dl-row .amt,.dl-tot .amt{width:100%;text-align:right;padding:8px;border:1px solid var(--line-2);border-radius:8px;font:inherit}
 .dl-m{display:flex;justify-content:center;margin:0} .dl-m input{width:18px !important;height:18px}
 .dl-add{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px} .dl-add select{padding:6px 10px;border:1px solid var(--line-2);border-radius:8px;font:inherit;font-size:13px;max-width:100%}
-.dl-tot{margin:12px 0 0 auto;max-width:320px;display:grid;gap:6px}
+.dl-tot{margin:12px 0 0 auto;max-width:360px;display:grid;gap:6px}
 .dl-tot > div{display:grid;grid-template-columns:1fr 130px;align-items:center;gap:8px} .dl-tot > div span{text-align:right;color:var(--muted);font-weight:600}
+.bbf-tick{white-space:nowrap;display:flex;align-items:center;justify-content:flex-end;gap:6px;color:var(--muted);font-weight:600;cursor:pointer} .dl-tot [data-bbfrow][hidden]{display:none}
 .dl-tot b{text-align:right} .dl-tot .due b{font-size:18px} .dl-tot .muted{display:block;text-align:right;font-size:13px}
 .linkbtn{border:0;background:none;color:var(--info,#2563eb);font:inherit;font-size:12px;cursor:pointer;text-decoration:underline;padding:0 0 0 4px}
 @media (max-width:700px){.dl-h{display:none}.dl-row{grid-template-columns:52px 1fr 80px 40px 22px;gap:6px}.dl-row .dl-d{grid-column:1 / -1}.dl-row.head{grid-template-columns:1fr 22px}.dl-row.head span{display:none}.lv-req{flex-direction:column;align-items:flex-start}}
@@ -1378,15 +1379,14 @@ async function leaveOwnerView() {
 const docNo = (d) => String(d.doc_no || '').padStart(6, '0');
 const docName = (d) => `${d.kind === 'quote' ? 'Quote' : 'Invoice'} ${docNo(d)}`;
 const docItems = (d) => { let j = []; try { j = JSON.parse(d.items || '[]'); } catch {} return (Array.isArray(j) ? j : []).map(i => i.heading ? i : { ...i, qty: i.qty ?? 1, price: i.price ?? num(i.amount), amount: i.amount ?? num(i.qty ?? 1) * num(i.price) }); };
-const docState = (d) => d.kind === 'invoice' && ['unpaid', 'partial'].includes(d.state) && d.due_date && String(d.due_date).slice(0, 10) < todayISO() ? 'overdue' : d.state;
 const docShown = (d) => d.state === 'cancelled' ? 'cancelled' : d.kind === 'invoice' ? 'generated' : d.state;   // what the list shows
-const docOwed = (d) => d.kind === 'invoice' && d.state !== 'cancelled' ? Math.max(0, num(d.total) - num(d.paid)) : 0;
+const docDue = (d) => num(d.subtotal) + (d.kind === 'invoice' ? num(d.bbf) : 0);   // what the invoice asks for: new work + balance brought forward
 const DOC_NOTES = { quote: 'A deposit is required to commence the project.', invoice: 'Please use the invoice number as your payment reference.' };
 
 async function invoicesView() {
   const main = $('#main');
   const st = JSON.parse(sessionStorage.getItem('docs_f') || '{}');
-  main.innerHTML = `<div class="page-head"><div><h1>Invoices &amp; quotes</h1><p class="sub">Invoices go straight onto the client's balance in Debtors. Quotes don't, until you turn them into an invoice.</p></div>
+  main.innerHTML = `<div class="page-head"><div><h1>Invoices &amp; quotes</h1><p class="sub">A record of what you've billed. Invoices add their new work to the client's balance in Debtors; who owes what lives in Debtors. Quotes don't count until you turn them into an invoice.</p></div>
     <div class="actions"><button class="btn" data-newq>New quote</button><button class="btn primary" data-newi>New invoice</button></div></div>
     <div class="stat-grid" data-kpi></div>
     <div class="toolbar"><input type="search" placeholder="Search number, client or line" aria-label="Search">
@@ -1397,22 +1397,22 @@ async function invoicesView() {
   $('[data-newi]', main).onclick = () => docForm({ kind: 'invoice' });
   const all = await A('/documents');
   const inv = all.filter(d => d.kind === 'invoice' && d.state !== 'cancelled');
-  const mth = todayISO().slice(0, 7);
-  const overdue = inv.filter(d => docState(d) === 'overdue');
+  const mth = todayISO().slice(0, 7), yr = todayISO().slice(0, 4);
+  const inM = inv.filter(d => String(d.issue_date).slice(0, 7) === mth), inY = inv.filter(d => String(d.issue_date).slice(0, 4) === yr);
   const openQ = all.filter(d => d.kind === 'quote' && d.state === 'open');
+  // new work only (balance brought forward was billed before, so it isn't counted again)
   $('[data-kpi]', main).innerHTML = [
-    ['Still owed on invoices', money(inv.reduce((a, d) => a + docOwed(d), 0)), `${inv.filter(d => docOwed(d) > 0).length} invoices with money owing`, false, 'owed'],
-    ['Overdue', money(overdue.reduce((a, d) => a + docOwed(d), 0)), `${overdue.length} past their due date`, overdue.length > 0, 'overdue'],
-    ['Invoiced this month', money(inv.filter(d => String(d.issue_date).slice(0, 7) === mth).reduce((a, d) => a + num(d.total), 0)), `${inv.filter(d => String(d.issue_date).slice(0, 7) === mth).length} invoices`, false, ''],
-    ['Open quotes', money(openQ.reduce((a, d) => a + num(d.subtotal), 0)), `${openQ.length} waiting for the client`, false, 'open'],
-  ].map(([l, v, n, bad, f]) => `<button type="button" class="card kpi pick ${bad ? 'alert' : ''}" data-f="${f}"><div class="k-label">${l}</div><div class="k-val">${v}</div><div class="k-note">${n}</div></button>`).join('');
+    ['Invoiced this month', money(inM.reduce((a, d) => a + num(d.subtotal), 0)), `${inM.length} invoice${inM.length === 1 ? '' : 's'}`, 'generated'],
+    ['Invoiced this year', money(inY.reduce((a, d) => a + num(d.subtotal), 0)), `${inY.length} invoice${inY.length === 1 ? '' : 's'} in ${yr}`, 'generated'],
+    ['Open quotes', money(openQ.reduce((a, d) => a + num(d.subtotal), 0)), `${openQ.length} waiting for the client`, 'open'],
+  ].map(([l, v, n, f]) => `<button type="button" class="card kpi pick" data-f="${f}"><div class="k-label">${l}</div><div class="k-val">${v}</div><div class="k-note">${n}</div></button>`).join('');
   const tb = $('.toolbar', main);
   $('input', tb).value = st.q || ''; $('[data-k]', tb).value = st.k || ''; $('[data-s]', tb).value = st.s || '';
   main.querySelectorAll('.kpi.pick').forEach(c => c.onclick = () => { $('[data-s]', tb).value = c.dataset.f; if (c.dataset.f === 'open') $('[data-k]', tb).value = 'quote'; else if (c.dataset.f) $('[data-k]', tb).value = 'invoice'; draw(); });
   const draw = () => {
     const qv = $('input', tb).value.trim().toLowerCase(), k = $('[data-k]', tb).value, sv = $('[data-s]', tb).value;
     sessionStorage.setItem('docs_f', JSON.stringify({ q: qv, k, s: sv }));
-    const list = all.filter(d => (!k || d.kind === k) && (!sv || docShown(d) === sv || (sv === 'owed' && docOwed(d) > 0) || (sv === 'overdue' && docState(d) === 'overdue'))
+    const list = all.filter(d => (!k || d.kind === k) && (!sv || docShown(d) === sv)
       && (!qv || [docNo(d), d.client_name, d.notes, ...docItems(d).map(i => i.desc)].join(' ').toLowerCase().includes(qv)));
     $('.count', tb).textContent = `${list.length} of ${all.length}`;
     const card = $('.card.table-wrap', main);
@@ -1421,7 +1421,7 @@ async function invoicesView() {
       <td style="white-space:nowrap"><span class="pill ${d.kind === 'quote' ? 'mute' : 'info'}">${d.kind === 'quote' ? 'Quote' : 'Invoice'}</span> <strong>${docNo(d)}</strong></td>
       <td><strong>${esc(d.client_name || '–')}</strong><div class="m-only muted" style="font-size:12px">${dt(d.issue_date)}</div></td>
       <td class="d-only">${dt(d.issue_date)}</td><td class="d-only">${d.kind === 'invoice' ? dt(d.due_date) : '<span class="muted">–</span>'}</td>
-      <td class="money">${money(d.kind === 'quote' ? d.subtotal : d.total)}${d.state === 'partial' ? `<div class="muted" style="font-size:12px">${money(docOwed(d))} left</div>` : ''}</td>
+      <td class="money">${money(d.subtotal)}${d.kind === 'invoice' && num(d.bbf) ? `<div class="muted" style="font-size:12px">+ ${money(d.bbf)} brought forward</div>` : ''}</td>
       <td>${pill(docShown(d))}${d.kind === 'quote' && d.converted_no ? `<div class="muted" style="font-size:12px">→ Invoice ${String(d.converted_no).padStart(6, '0')}</div>` : ''}</td>
       <td style="white-space:nowrap;text-align:right"><button class="btn sm" type="button" data-edit="${d.id}">Edit</button> <button class="btn sm" type="button" data-pdf="${d.id}">PDF</button> <button class="btn sm danger-ghost" type="button" data-del="${d.id}" title="Delete" aria-label="Delete ${docName(d)}">Delete</button></td></tr>`).join('')}</tbody></table>`;
     card.querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = (e) => { if (e.target.closest('[data-pdf],[data-del],[data-edit],[data-st]')) return; docForm(all.find(d => String(d.id) === tr.dataset.id)); });
@@ -1443,9 +1443,8 @@ async function docForm(d) {
     ${isNew ? `<div class="f full"><label>What are you making?</label><div class="seg" role="group" aria-label="Quote or invoice">
       <button type="button" data-kind="quote">Quote <small>No. ${String(next.quote).padStart(6, '0')}</small></button><button type="button" data-kind="invoice">Invoice <small>No. ${String(next.invoice).padStart(6, '0')}</small></button></div>
       <span class="hint" data-kindhint></span></div>`
-    : `<div class="f full doc-status">${pill(docShown(d))} ${d.kind === 'invoice' ? `<span>Total ${money(d.total)} · Paid ${money(d.paid)}${docOwed(d) ? ` · <b>${money(docOwed(d))} still owed</b>` : ''}</span>` : d.converted_no ? `<span>Turned into Invoice ${String(d.converted_no).padStart(6, '0')}</span>` : ''}
+    : `<div class="f full doc-status">${pill(docShown(d))} ${d.kind === 'invoice' ? `<span>New work ${money(d.subtotal)}${num(d.bbf) ? ` · Brought forward ${money(d.bbf)} · <b>Total due ${money(docDue(d))}</b>` : ''}</span>` : d.converted_no ? `<span>Turned into Invoice ${String(d.converted_no).padStart(6, '0')}</span>` : ''}
       <div class="doc-acts">${d.kind === 'quote' && !d.converted_to && !locked ? '<button type="button" class="btn sm primary" data-convert>Turn into invoice</button>' : ''}
-        ${d.kind === 'invoice' && !locked && docOwed(d) > 0 ? '<button type="button" class="btn sm go" data-pay>Record payment</button>' : ''}
         ${!locked ? `<button type="button" class="btn sm" data-cancelDoc>Cancel ${d.kind}</button>` : '<button type="button" class="btn sm" data-restore>Restore</button>'}
         <button type="button" class="btn sm" data-pdfnow>PDF</button></div></div>`}
     <div class="f full"><label for="d_c">Client</label><select id="d_c"><option value="">Choose a client…</option>${cs.map(c => `<option value="${c.id}"${String(c.id) === String(d.client_id) ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
@@ -1460,7 +1459,9 @@ async function docForm(d) {
         <div class="dl-tot"><div><span>Sub total</span><b data-sub>R 0.00</b></div>
           <div><span>Deposit</span><div class="dep"><input id="d_dep" class="amt" inputmode="decimal" value="${d.deposit_pct != null ? num(d.deposit_pct) : num(d.deposit) || ''}" placeholder="0"><select id="d_depm" aria-label="Deposit as amount or percentage"><option value="R"${d.deposit_pct == null ? ' selected' : ''}>R</option><option value="%"${d.deposit_pct != null ? ' selected' : ''}>%</option></select></div></div>
           <div class="muted" data-depnote></div>
-          <div class="due"><span>Total</span><b data-tot>R 0.00</b></div><div class="muted" data-mon></div></div></div></div>
+          <div data-bbfrow><label class="bbf-tick"><input type="checkbox" id="d_bbfon"${num(d.bbf) ? ' checked' : ''}> Balance brought forward</label><input id="d_bbf" class="amt" inputmode="decimal" value="${num(d.bbf) ? num(d.bbf) : ''}" placeholder="0"${num(d.bbf) ? '' : ' disabled'} aria-label="Balance brought forward"></div>
+          <div class="muted" data-bbfnote></div>
+          <div class="due"><span data-totl>Total</span><b data-tot>R 0.00</b></div><div class="muted" data-mon></div></div></div></div>
     <div class="f full"><label for="d_n">Notes</label><textarea id="d_n" rows="2">${esc(isNew ? DOC_NOTES[kind] : d.notes || '')}</textarea></div>
     <p class="form-err full" hidden></p>`;
   const foot = document.createElement('div'); foot.style.cssText = 'display:contents';
@@ -1487,8 +1488,11 @@ async function docForm(d) {
     form.querySelectorAll('.dl-row:not(.head)').forEach(r => { const q = $('.dl-q', r).value.trim() === '' ? 1 : amt($('.dl-q', r)); $('.dl-t', r).textContent = money(q * amt($('.dl-p', r))); });
     const its = read().filter(i => !i.heading), sub = its.filter(i => !i.monthly).reduce((a, i) => a + i.amount, 0), mon = its.filter(i => i.monthly).reduce((a, i) => a + i.amount, 0);
     const dep = depOf(sub);
-    $('[data-sub]', form).textContent = money(sub); $('[data-tot]', form).textContent = money(sub);
-    $('[data-depnote]', form).textContent = dep ? `Deposit due upfront: ${money(dep)}${$('#d_depm').value === '%' ? '' : sub ? ` (${Math.round(dep / sub * 1000) / 10}%)` : ''}. Not taken off: the full total is owed until you record payments.` : '';
+    const bb = kind === 'invoice' && $('#d_bbfon').checked ? amt($('#d_bbf')) : 0;
+    $('[data-sub]', form).textContent = money(sub); $('[data-tot]', form).textContent = money(sub + bb);
+    $('[data-totl]', form).textContent = bb ? 'Total due' : 'Total';
+    $('[data-bbfnote]', form).textContent = bb ? `Only the new work (${money(sub)}) is added to Debtors. The ${money(bb)} brought forward is already on their balance, so it's just shown on the invoice.` : '';
+    $('[data-depnote]', form).textContent = dep ? `Deposit due upfront: ${money(dep)}${$('#d_depm').value === '%' ? '' : sub ? ` (${Math.round(dep / sub * 1000) / 10}%)` : ''}. Not taken off: the full total is owed until it's paid.` : '';
     $('[data-mon]', form).textContent = mon ? `Plus ${money(mon)} per month (shown under Monthly costs)` : '';
   };
   (items.length ? items : [{}]).forEach(lineRow);
@@ -1507,12 +1511,28 @@ async function docForm(d) {
     kind = k;
     form.querySelectorAll('[data-kind]').forEach(b => b.classList.toggle('on', b.dataset.kind === k));
     $('[data-duef] label', form).textContent = k === 'quote' ? 'Valid until' : 'Due date';
-    const hint = $('[data-kindhint]', form); if (hint) hint.textContent = k === 'quote' ? "A quote doesn't change what the client owes. You can turn it into an invoice later with one tap." : "An invoice adds the total due to the client's balance in Debtors straight away.";
+    $('[data-bbfrow]', form).hidden = k === 'quote'; $('[data-bbfnote]', form).hidden = k === 'quote'; totals();
+    const hint = $('[data-kindhint]', form); if (hint) hint.textContent = k === 'quote' ? "A quote doesn't change what the client owes. You can turn it into an invoice later with one tap." : "An invoice adds its new work to the client's balance in Debtors straight away. Tick Balance brought forward to show what they already owe.";
     const n = $('#d_n'); if (Object.values(DOC_NOTES).includes(n.value) || !n.value) n.value = DOC_NOTES[k];
     m.el.querySelector('.modal-h h2').textContent = 'New ' + k;
   };
   if (isNew) { form.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => setKind(b.dataset.kind)); setKind(kind); }
-  else $('[data-duef] label', form).textContent = d.kind === 'quote' ? 'Valid until' : 'Due date';
+  else { $('[data-duef] label', form).textContent = d.kind === 'quote' ? 'Valid until' : 'Due date'; $('[data-bbfrow]', form).hidden = d.kind === 'quote'; }
+  // balance brought forward = what the client owes in Debtors right now (not counting this invoice itself)
+  const fillBbf = async () => {
+    const box = $('#d_bbfon'), inp = $('#d_bbf'); inp.disabled = !box.checked;
+    if (!box.checked) { inp.value = ''; totals(); return; }
+    const cid = $('#d_c').value;
+    if (!cid) { box.checked = false; inp.disabled = true; err.hidden = false; err.textContent = 'Choose the client first.'; return; }
+    err.hidden = true;
+    const c = (await clients(true)).find(x => String(x.id) === String(cid));
+    const own = !isNew && String(d.client_id) === String(cid) && d.state !== 'cancelled' ? num(d.subtotal) : 0;
+    const b = Math.round((num(c && c.balance) - own) * 100) / 100;
+    inp.value = b ? b : ''; totals();
+    if (!b) toast(`${c ? c.name : 'This client'} has nothing outstanding to bring forward.`);
+  };
+  $('#d_bbfon').onchange = fillBbf;
+  $('#d_c').addEventListener('change', () => { if ($('#d_bbfon').checked) fillBbf(); });
   if (locked) form.querySelectorAll('input,select,textarea,.dl-add button,.o-x').forEach(el => el.disabled = true);
   totals();
   $('[data-x]', m.el).onclick = m.close;
@@ -1521,7 +1541,8 @@ async function docForm(d) {
     err.hidden = true;
     const pctMode = $('#d_depm').value === '%';
     const body = { kind, client_id: $('#d_c').value, bill_to: $('#d_bt').value, issue_date: $('#d_dt').value, due_date: $('#d_due').value, items: read(),
-      deposit: pctMode ? 0 : amt($('#d_dep')), deposit_pct: pctMode && $('#d_dep').value.trim() !== '' ? amt($('#d_dep')) : null, notes: $('#d_n').value };
+      deposit: pctMode ? 0 : amt($('#d_dep')), deposit_pct: pctMode && $('#d_dep').value.trim() !== '' ? amt($('#d_dep')) : null, notes: $('#d_n').value,
+      bbf: kind === 'invoice' && $('#d_bbfon').checked ? amt($('#d_bbf')) : null };
     if (!body.client_id) { err.hidden = false; err.textContent = 'Choose the client.'; return; }
     if (!body.items.filter(i => !i.heading).length) { err.hidden = false; err.textContent = 'Add at least one line.'; return; }
     const win = pdf ? window.open('', '_blank') : null;
@@ -1538,7 +1559,6 @@ async function docForm(d) {
   const cn = $('[data-cancelDoc]', form); if (cn) cn.onclick = () => { if (!confirm(d.kind === 'invoice' ? `Cancel this invoice? ${money(d.total)} is taken off ${d.client_name}'s balance.${num(d.paid) ? ' Payments already recorded stay in Transactions.' : ''}` : 'Cancel this quote?')) return; act('cancel', () => d.kind === 'invoice' ? 'Invoice cancelled. Balance updated.' : 'Quote cancelled'); };
   const rs = $('[data-restore]', form); if (rs) rs.onclick = () => act('restore', () => 'Restored');
   const pn = $('[data-pdfnow]', form); if (pn) pn.onclick = () => openDoc(d);
-  const py = $('[data-pay]', form); if (py) py.onclick = () => payDoc(d, () => { m.close(); after(); });
   const dl = $('[data-del]', m.el); if (dl) dl.onclick = () => deleteDoc(d, () => { m.close(); after(); });
 }
 
@@ -1549,24 +1569,6 @@ async function deleteDoc(d, after) {
     : `Delete ${docName(d)}? This can't be undone.`;
   if (!confirm(msg)) return;
   try { await A('/documents/' + d.id, { method: 'DELETE' }); toast(`${docName(d)} deleted`); after && after(); } catch (x) { toast(x.message, true); }
-}
-
-function payDoc(d, after) {
-  const body = document.createElement('form'); body.className = 'fgrid'; body.noValidate = true;
-  body.innerHTML = `<p class="f full muted" style="margin:0">${esc(docName(d))} · ${esc(d.client_name || '')} · ${money(docOwed(d))} still owed</p>
-    <div class="f"><label for="p_a">Amount paid (R)</label><input id="p_a" inputmode="decimal" value="${docOwed(d)}"></div>
-    <div class="f"><label for="p_d">Date paid</label><input id="p_d" type="date" value="${todayISO()}"></div>
-    <div class="f"><label for="p_m">Paid by</label><select id="p_m">${['EFT', 'Cash', 'Card', 'PayFast', 'Yoco', 'Other'].map(x => `<option>${x}</option>`).join('')}</select></div>
-    <div class="f"><label for="p_r">Reference <span style="font-weight:400;color:var(--muted)">(optional)</span></label><input id="p_r"></div><p class="form-err full" hidden></p>`;
-  const foot = document.createElement('div'); foot.style.cssText = 'display:contents';
-  foot.innerHTML = `<div class="right"><button class="btn" type="button" data-x>Cancel</button><button class="btn primary" type="button" data-ok>Save payment</button></div>`;
-  const m = modal({ title: 'Record payment', body, foot });
-  $('[data-x]', m.el).onclick = m.close;
-  $('[data-ok]', m.el).onclick = async () => {
-    try { const r = await A(`/documents/${d.id}/pay`, { method: 'POST', body: { amount: $('#p_a').value, tx_date: $('#p_d').value, method: $('#p_m').value, reference: $('#p_r').value } });
-      m.close(); toast(r.state === 'paid' ? `${docName(r)} is paid. It's in Transactions.` : `Payment saved. ${money(docOwed(r))} still owed.`); after && after(); }
-    catch (x) { const e = $('.form-err', body); e.hidden = false; e.textContent = x.message; }
-  };
 }
 
 async function openDoc(d, win) {
@@ -1700,12 +1702,12 @@ tr.sec td{font:700 9.5pt Montserrat,sans-serif;color:var(--n);background:#fff !i
     <div class="bottom">
       <div>${d.notes ? `<div class="note"><b>Notes</b><br>${e(d.notes).replace(/\n/g, '<br>')}</div>` : ''}</div>
       <div class="tot">
-        <div><span>Total</span><b>${R$(d.subtotal)}</b></div>
         ${(() => {
-          const pay = d.kind === 'invoice' ? num(d.paid) : 0, left = Math.max(0, num(d.total) - pay), dep = num(d.deposit);
+          const bb = Q ? 0 : num(d.bbf), dep = num(d.deposit);
           const pctTxt = depPct ? ` (${depPct % 1 ? depPct : depPct.toFixed(0)}%)` : '';
-          if (dep && !pay) return `<div class="due"><span>Deposit due${pctTxt}</span><b>${R$(dep)}</b></div><div><span>Balance on completion</span><b>${R$(num(d.total) - dep)}</b></div>`;
-          return `${pay ? `<div><span>Paid so far</span><b>− ${R$(pay)}</b></div>` : ''}<div class="due"><span>${pay ? 'Balance due' : 'Total due'}</span><b>${R$(left)}</b></div>`;
+          const top = bb ? `<div><span>Balance brought forward</span><b>${R$(bb)}</b></div><div><span>This invoice</span><b>${R$(d.subtotal)}</b></div>` : `<div><span>Total</span><b>${R$(d.subtotal)}</b></div>`;
+          if (dep && !bb) return top + `<div class="due"><span>Deposit due${pctTxt}</span><b>${R$(dep)}</b></div><div><span>Balance on completion</span><b>${R$(num(d.subtotal) - dep)}</b></div>`;
+          return top + `<div class="due"><span>Total due</span><b>${R$(num(d.subtotal) + bb)}</b></div>${dep ? `<div><span>Deposit due upfront${pctTxt}</span><b>${R$(dep)}</b></div>` : ''}`;
         })()}
         ${monTotal ? `<div class="pm"><span>Then monthly</span><b>${R$(monTotal)}</b></div>` : ''}
       </div>
