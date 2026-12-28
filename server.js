@@ -440,11 +440,14 @@ function docBody(b) {
     const price = hasQP ? r2(i.price) : r2(i.amount);
     return { desc: String(i.desc || '').trim(), qty, price, amount: r2(qty * price), monthly: !!i.monthly };
   }).filter((i) => i.desc);
-  if (!items.filter((i) => !i.heading).length) throw badReq('Add at least one line.');
+  const hasBbf = kind === 'invoice' && b.bbf !== undefined && b.bbf !== null && b.bbf !== '' && r2(b.bbf) !== 0;
+  // a balance-only invoice (just the balance brought forward) needs no lines
+  if (!items.filter((i) => !i.heading).length && !hasBbf) throw badReq('Add at least one line, or tick Balance brought forward for a balance-only invoice.');
   const t = docTotals(items, b.deposit, b.deposit_pct);
-  if (kind === 'invoice' && t.total <= 0) throw badReq('Add the new work for this invoice. Its total must be more than R0.');
   // balance brought forward: shown on the invoice only. It's already in Debtors, so it is never charged again.
   const bbf = kind === 'invoice' && b.bbf !== undefined && b.bbf !== null && b.bbf !== '' && r2(b.bbf) !== 0 ? r2(b.bbf) : null;
+  // an R0 invoice is fine when it's just carrying a balance forward (e.g. a cancelled client who still owes)
+  if (kind === 'invoice' && t.total <= 0 && !(t.total === 0 && bbf)) throw badReq('The total must be more than R0, or tick Balance brought forward to send an R0 invoice that just shows what they owe.');
   return { kind, bbf, client_id: b.client_id, issue_date: b.issue_date || todaySA(), due_date: toNull(b.due_date), items: JSON.stringify(items),
     deposit: t.deposit, deposit_pct: t.deposit_pct, notes: toNull(b.notes), bill_to: toNull(b.bill_to), subtotal: t.subtotal, total: t.total };
 }
@@ -461,7 +464,7 @@ const DOC_SELECT = `
 async function syncDocCharge(db, d) {
   // keep the invoice's "amount owed" in Transactions in step with the invoice
   const ch = (await db.query(`select id from transactions where doc_id=$1 and type='charge'`, [d.id])).rows[0];
-  if (d.kind !== 'invoice' || d.status === 'cancelled') { if (ch) await db.query('delete from transactions where id=$1', [ch.id]); return; }
+  if (d.kind !== 'invoice' || d.status === 'cancelled' || !(Number(d.total) > 0)) { if (ch) await db.query('delete from transactions where id=$1', [ch.id]); return; }
   const desc = docLabel(d);
   if (ch) await db.query(`update transactions set client_id=$1, amount=$2, tx_date=$3, description=$4 where id=$5`, [d.client_id, d.total, d.issue_date, desc, ch.id]);
   else await db.query(`insert into transactions (tx_date, type, client_id, amount, description, doc_id) values ($1,'charge',$2,$3,$4,$5)`, [d.issue_date, d.client_id, d.total, desc, d.id]);
