@@ -442,8 +442,10 @@ function docBody(b) {
   }).filter((i) => i.desc);
   if (!items.filter((i) => !i.heading).length) throw badReq('Add at least one line.');
   const t = docTotals(items, b.deposit, b.deposit_pct);
-  if (kind === 'invoice' && t.total <= 0) throw badReq('The total due must be more than R0.');
-  return { kind, client_id: b.client_id, issue_date: b.issue_date || todaySA(), due_date: toNull(b.due_date), items: JSON.stringify(items),
+  if (kind === 'invoice' && t.total <= 0) throw badReq('Add the new work for this invoice. Its total must be more than R0.');
+  // balance brought forward: shown on the invoice only. It's already in Debtors, so it is never charged again.
+  const bbf = kind === 'invoice' && b.bbf !== undefined && b.bbf !== null && b.bbf !== '' && r2(b.bbf) !== 0 ? r2(b.bbf) : null;
+  return { kind, bbf, client_id: b.client_id, issue_date: b.issue_date || todaySA(), due_date: toNull(b.due_date), items: JSON.stringify(items),
     deposit: t.deposit, deposit_pct: t.deposit_pct, notes: toNull(b.notes), bill_to: toNull(b.bill_to), subtotal: t.subtotal, total: t.total };
 }
 const DOC_SELECT = `
@@ -483,9 +485,9 @@ app.post('/api/admin/documents', wrap(async (req, res) => {
   const v = docBody(req.body || {});
   const d = await inTx(async (db) => {
     const no = await nextDocNo(db, v.kind);
-    const row = (await db.query(`insert into documents (kind, doc_no, client_id, issue_date, due_date, items, deposit, deposit_pct, notes, bill_to, subtotal, total, status)
-      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) returning *`,
-      [v.kind, no, v.client_id, v.issue_date, v.due_date, v.items, v.deposit, v.deposit_pct, v.notes, v.bill_to, v.subtotal, v.total, v.kind === 'quote' ? 'open' : 'unpaid'])).rows[0];
+    const row = (await db.query(`insert into documents (kind, doc_no, client_id, issue_date, due_date, items, deposit, deposit_pct, notes, bill_to, subtotal, total, status, bbf)
+      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) returning *`,
+      [v.kind, no, v.client_id, v.issue_date, v.due_date, v.items, v.deposit, v.deposit_pct, v.notes, v.bill_to, v.subtotal, v.total, v.kind === 'quote' ? 'open' : 'unpaid', v.bbf])).rows[0];
     await syncDocCharge(db, row);
     return getDoc(db, row.id);
   });
@@ -497,29 +499,11 @@ app.put('/api/admin/documents/:id', wrap(async (req, res) => {
     if (!old) { const e = new Error('gone'); e.status = 404; throw e; }
     if (old.status === 'cancelled') throw badReq('This one is cancelled. Restore it first to make changes.');
     const v = docBody({ ...req.body, kind: old.kind });
-    const row = (await db.query(`update documents set client_id=$1, issue_date=$2, due_date=$3, items=$4, deposit=$5, deposit_pct=$6, notes=$7, bill_to=$8, subtotal=$9, total=$10
-      where id=$11 returning *`, [v.client_id, v.issue_date, v.due_date, v.items, v.deposit, v.deposit_pct, v.notes, v.bill_to, v.subtotal, v.total, old.id])).rows[0];
+    const row = (await db.query(`update documents set client_id=$1, issue_date=$2, due_date=$3, items=$4, deposit=$5, deposit_pct=$6, notes=$7, bill_to=$8, subtotal=$9, total=$10, bbf=$11
+      where id=$12 returning *`, [v.client_id, v.issue_date, v.due_date, v.items, v.deposit, v.deposit_pct, v.notes, v.bill_to, v.subtotal, v.total, v.bbf, old.id])).rows[0];
     await db.query(`update transactions set client_id=$1 where doc_id=$2 and type='payment'`, [v.client_id, old.id]);
     await syncDocCharge(db, row);
     return getDoc(db, row.id);
-  });
-  res.json(d);
-}));
-// record a payment against an invoice: shows in Transactions and lowers what the client owes
-app.post('/api/admin/documents/:id/pay', wrap(async (req, res) => {
-  const b = req.body || {};
-  const d = await inTx(async (db) => {
-    const cur = await getDoc(db, req.params.id);
-    if (!cur || cur.kind !== 'invoice') throw badReq('Only invoices can be paid.');
-    if (cur.status === 'cancelled') throw badReq('This invoice is cancelled.');
-    const left = Math.round((Number(cur.total) - Number(cur.paid)) * 100) / 100;
-    const amt = b.amount === undefined || b.amount === '' ? left : Math.round(Number(b.amount) * 100) / 100;
-    if (!(amt > 0)) throw badReq(left > 0 ? 'Enter the amount paid.' : 'This invoice is already paid in full.');
-    await db.query(`insert into transactions (tx_date, type, client_id, amount, description, method, reference, doc_id) values ($1,'payment',$2,$3,$4,$5,$6,$7)`,
-      [b.tx_date || todaySA(), cur.client_id, amt, 'Payment for ' + docLabel(cur), toNull(b.method) || 'EFT', toNull(b.reference), cur.id]);
-    const paid = Number(cur.paid) + amt;
-    await db.query(`update documents set status=$1 where id=$2`, [paid >= Number(cur.total) - 0.005 ? 'paid' : 'partial', cur.id]);
-    return getDoc(db, cur.id);
   });
   res.json(d);
 }));
@@ -534,25 +518,6 @@ app.post('/api/admin/documents/:id/cancel', wrap(async (req, res) => {
   });
   res.json(d);
 }));
-// change the status label only, for your records. It never changes balances or Transactions.
-app.post('/api/admin/documents/:id/status', wrap(async (req, res) => {
-  const st = (req.body || {}).status;
-  const d = await inTx(async (db) => {
-    const cur = (await db.query('select * from documents where id=$1 for update', [req.params.id])).rows[0];
-    if (!cur) { const e = new Error('gone'); e.status = 404; throw e; }
-    if (cur.status === 'cancelled') throw badReq('Restore it first to change the status.');
-    if (cur.kind === 'invoice') {
-      if (!['unpaid', 'partial', 'paid', 'auto'].includes(st)) throw badReq('Choose a status.');
-      await db.query('update documents set manual_status=$1 where id=$2', [st === 'auto' ? null : st, cur.id]);
-    } else {
-      if (!['open', 'accepted', 'declined'].includes(st)) throw badReq('Choose a status.');
-      await db.query('update documents set status=$1 where id=$2', [st, cur.id]);
-    }
-    return getDoc(db, cur.id);
-  });
-  res.json(d);
-}));
-
 app.post('/api/admin/documents/:id/restore', wrap(async (req, res) => {
   const d = await inTx(async (db) => {
     const cur = await getDoc(db, req.params.id);
@@ -1180,13 +1145,14 @@ create table if not exists documents (
 );
 alter table documents enable row level security;
 alter table documents add column if not exists deposit_pct numeric(5,2);
-alter table documents add column if not exists manual_status text;   -- status you set by hand (records only)
+alter table documents add column if not exists manual_status text;
+alter table documents add column if not exists bbf numeric(12,2);   -- balance brought forward (shown on the invoice, never charged again)   -- status you set by hand (records only)
+alter table transactions add column if not exists doc_id bigint references documents(id) on delete set null;
+create index if not exists idx_tx_doc on transactions(doc_id);
 -- deposits are no longer subtracted: invoices and quotes owe their full subtotal (keeps Debtors in step)
 update documents set total = subtotal where total <> subtotal;
 update transactions t set amount = d.subtotal from documents d
   where t.doc_id = d.id and t.type = 'charge' and d.kind = 'invoice' and d.status <> 'cancelled' and t.amount <> d.subtotal;
-alter table transactions add column if not exists doc_id bigint references documents(id) on delete set null;
-create index if not exists idx_tx_doc on transactions(doc_id);
 -- leave requests from team logins
 create table if not exists leave_requests (
   id          bigserial primary key,
